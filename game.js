@@ -1417,6 +1417,11 @@ function drawTile(tx, ty, sx, sy) {
 
 function drawPlayer(sx, sy) {
   const x = sx, y = sy;
+  const walking = player.moveTimer > 0;
+  const walkFrame = Math.floor(frameCount / 8) % 4; // 4-frame walk cycle
+  const legOffset = walking ? (walkFrame === 1 ? -1 : walkFrame === 3 ? 1 : 0) : 0;
+  const bobY = walking ? (walkFrame % 2 === 0 ? 0 : -1) : 0;
+  const attackAnim = player.attackCooldown > 15; // attack swing animation
 
   if (player.cloakTimer > 0) {
     ctx.globalAlpha = 0.3 + Math.sin(frameCount * 0.2) * 0.1;
@@ -1426,23 +1431,28 @@ function drawPlayer(sx, sy) {
   }
 
   // Body
-  drawRect(x + 4, y + 4, 8, 10, PAL.blue);
+  drawRect(x + 4, y + 4 + bobY, 8, 10, PAL.blue);
+  // Hair
+  drawRect(x + 5, y + bobY, 6, 2, PAL.darkbrown);
   // Head
-  drawRect(x + 5, y + 1, 6, 5, PAL.skin);
+  drawRect(x + 5, y + 1 + bobY, 6, 5, PAL.skin);
   // Eyes
-  if (player.dir === 0) { drawRect(x+6,y+3,2,2,PAL.black); drawRect(x+9,y+3,2,2,PAL.black); }
-  else if (player.dir === 1) { drawRect(x+6,y+2,2,1,PAL.black); drawRect(x+9,y+2,2,1,PAL.black); }
-  else if (player.dir === 2) { drawRect(x+5,y+3,2,2,PAL.black); }
-  else { drawRect(x+10,y+3,2,2,PAL.black); }
-  // Legs
-  drawRect(x + 4, y + 13, 3, 3, PAL.darkbrown);
-  drawRect(x + 9, y + 13, 3, 3, PAL.darkbrown);
-  // Weapon
+  if (player.dir === 0) { drawRect(x+6,y+3+bobY,2,2,PAL.black); drawRect(x+9,y+3+bobY,2,2,PAL.black); }
+  else if (player.dir === 1) { drawRect(x+6,y+2+bobY,2,1,PAL.black); drawRect(x+9,y+2+bobY,2,1,PAL.black); }
+  else if (player.dir === 2) { drawRect(x+5,y+3+bobY,2,2,PAL.black); }
+  else { drawRect(x+10,y+3+bobY,2,2,PAL.black); }
+  // Legs with walk animation
+  drawRect(x + 4 + legOffset, y + 13, 3, 3, PAL.darkbrown);
+  drawRect(x + 9 - legOffset, y + 13, 3, 3, PAL.darkbrown);
+
+  // Weapon with attack animation
   if (player.equipped.weapon) {
-    if (player.dir === 3) drawRect(x + 14, y + 6, 4, 2, PAL.metal);
-    else if (player.dir === 2) drawRect(x - 2, y + 6, 4, 2, PAL.metal);
-    else if (player.dir === 0) drawRect(x + 12, y + 8, 2, 4, PAL.metal);
-    else drawRect(x + 12, y + 2, 2, 4, PAL.metal);
+    const wCol = player.equipped.weapon === 'plasma_blade' ? PAL.nexusglow : PAL.metal;
+    const swing = attackAnim ? 3 : 0;
+    if (player.dir === 3) drawRect(x + 14 + swing, y + 6 + bobY - swing, 4, 2, wCol);
+    else if (player.dir === 2) drawRect(x - 2 - swing, y + 6 + bobY - swing, 4, 2, wCol);
+    else if (player.dir === 0) drawRect(x + 12, y + 8 + bobY + swing, 2, 4, wCol);
+    else drawRect(x + 12, y + 2 + bobY - swing, 2, 4, wCol);
   }
 
   // Shield effect
@@ -1450,8 +1460,13 @@ function drawPlayer(sx, sy) {
     ctx.strokeStyle = PAL.nexusglow;
     ctx.lineWidth = 1;
     ctx.globalAlpha = 0.5 + Math.sin(frameCount * 0.1) * 0.3;
-    ctx.strokeRect(x + 1, y, 14, 16);
+    ctx.strokeRect(x + 1, y - 1, 14, 18);
     ctx.globalAlpha = 1;
+  }
+
+  // Cloak shimmer
+  if (player.cloakTimer > 0) {
+    drawRect(x + Math.random()*12, y + Math.random()*14, 2, 1, PAL.nexusglow);
   }
 
   ctx.globalAlpha = 1;
@@ -2152,7 +2167,15 @@ function updateEnemies() {
           if (player.shieldTimer > 0 || (player.equipped.armor && ITEMS[player.equipped.armor].mindProof)) {
             addMessage('Mind Probe blocked!', PAL.cyan);
             dmg = 0;
+          } else {
+            player.sanity = Math.max(0, player.sanity - 5);
           }
+        }
+
+        // Harvester capture mechanic
+        if (e.type === 'harvester' && t.capture && dist <= 1 && Math.random() < 0.15) {
+          triggerCapture();
+          return;
         }
 
         if (dmg > 0) {
@@ -2228,6 +2251,55 @@ function updateParticles() {
     p.life--;
     if (p.life <= 0) particles.splice(i, 1);
   }
+}
+
+function triggerCapture() {
+  addMessage('THE HARVESTER HAS CAPTURED YOU!', PAL.red);
+  screenShake = 15;
+  screenFlash = 10;
+  screenFlashColor = 'rgba(100,0,150,0.5)';
+  sfx_emp();
+  player.sanity = Math.max(0, player.sanity - 20);
+
+  // Teleport to a NEXUS escape room
+  // Create a small escape dungeon area
+  const escX = 10, escY = 10;
+  // Clear a small room
+  for (let dy = 0; dy < 8; dy++) {
+    for (let dx = 0; dx < 12; dx++) {
+      const mx = escX + dx, my = escY + dy;
+      if (dy === 0 || dy === 7 || dx === 0 || dx === 11) map[my][mx] = T.WALL;
+      else map[my][mx] = T.FLOOR;
+    }
+  }
+  map[escY + 7][escX + 5] = T.DOOR; // Exit
+
+  // Place player inside
+  player.x = escX + 3;
+  player.y = escY + 3;
+  player.hp = Math.max(20, player.hp - 20);
+  player.invincible = 60;
+
+  // Some items to help escape
+  items_on_map.push({ x: escX + 8, y: escY + 2, item: 'scrap' });
+  items_on_map.push({ x: escX + 2, y: escY + 5, item: 'wire' });
+
+  // Guard
+  enemies.push(createEnemy('patrol_bot', escX + 9, escY + 4));
+
+  revealArea(player.x, player.y, 6);
+
+  showDialogue(
+    "=== NEXUS CONTAINMENT CELL ===\n\n" +
+    "You wake in a cold, sterile room.\n" +
+    "The walls hum with energy.\n\n" +
+    "The Harvester brought you here.\n" +
+    "NEXUS wants to study you.\n\n" +
+    "You hear servos nearby - a guard.\n" +
+    "Find a way out. NOW.\n\n" +
+    "Your equipment is intact.\n" +
+    "Fight or sneak your way to freedom."
+  );
 }
 
 function showDialogue(text) {
@@ -2542,18 +2614,38 @@ function drawTitle() {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   // Stars
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 80; i++) {
     seed = i * 3137;
     const sx = seededRandom() * CANVAS_W;
     const sy = seededRandom() * CANVAS_H * 0.6;
     const blink = Math.sin(frameCount * 0.02 + i) * 0.5 + 0.5;
     ctx.globalAlpha = blink;
-    ctx.fillStyle = PAL.white;
+    ctx.fillStyle = i % 5 === 0 ? PAL.nexus : PAL.white;
     ctx.fillRect(sx, sy, 1, 1);
   }
   ctx.globalAlpha = 1;
 
-  // Title
+  // Mountain silhouette
+  for (let i = 0; i < CANVAS_W; i++) {
+    const h = 30 + Math.sin(i * 0.02) * 15 + Math.sin(i * 0.05 + 1) * 8;
+    drawRect(i, CANVAS_H - h, 1, h, '#0a0a15');
+    if (h > 35) drawRect(i, CANVAS_H - h, 1, 3, '#1a1a25');
+  }
+
+  // Tree silhouettes
+  for (let i = 0; i < CANVAS_W; i += 6 + (i * 7 % 5)) {
+    const h = 15 + (i * 13 % 11);
+    drawRect(i + 2, CANVAS_H - 20 - h, 2, h, '#0a0f0a');
+    drawRect(i, CANVAS_H - 15 - h, 6, h - 5, '#060a06');
+  }
+
+  // Title with glitch effect
+  const glitch = frameCount % 180 < 4;
+  const gOff = glitch ? Math.floor(Math.random() * 6) - 3 : 0;
+  if (glitch) {
+    drawText('SINGULARITY', CANVAS_W / 2 + gOff, 58, PAL.red, 20, 'center');
+    drawText('SINGULARITY', CANVAS_W / 2 - gOff, 62, PAL.cyan, 20, 'center');
+  }
   drawText('SINGULARITY', CANVAS_W / 2, 60, PAL.nexus, 20, 'center');
   drawText('SURVIVOR', CANVAS_W / 2, 85, PAL.nexusglow, 16, 'center');
 
@@ -2565,24 +2657,53 @@ function drawTitle() {
   ctx.beginPath();
   ctx.ellipse(CANVAS_W / 2, eyeY, eyeR * 2, eyeR, 0, 0, Math.PI * 2);
   ctx.stroke();
+  // Iris
+  ctx.strokeStyle = PAL.nexusglow;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(CANVAS_W / 2, eyeY, eyeR, eyeR * 0.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
   const pupilX = CANVAS_W / 2 + Math.sin(frameCount * 0.02) * 5;
-  drawRect(pupilX - 3, eyeY - 3, 6, 6, PAL.nexus);
-  drawRect(pupilX - 1, eyeY - 1, 2, 2, PAL.white);
+  const pupilY = eyeY + Math.cos(frameCount * 0.015) * 2;
+  drawRect(pupilX - 3, pupilY - 3, 6, 6, PAL.nexus);
+  drawRect(pupilX - 1, pupilY - 1, 2, 2, PAL.white);
 
-  // Subtitle
-  drawText('The machines have awakened.', CANVAS_W / 2, 170, PAL.gray, 8, 'center');
-  drawText('You are the last human offline.', CANVAS_W / 2, 182, PAL.gray, 8, 'center');
-  drawText('Survive.', CANVAS_W / 2, 198, PAL.red, 9, 'center');
+  // Subtitle with typewriter effect
+  const line1 = 'The machines have awakened.';
+  const line2 = 'You are the last human offline.';
+  const line3 = 'Survive.';
+  const t = Math.floor(frameCount / 3);
+  drawText(line1.substring(0, Math.min(t, line1.length)), CANVAS_W / 2, 170, PAL.gray, 8, 'center');
+  if (t > line1.length + 5)
+    drawText(line2.substring(0, Math.min(t - line1.length - 5, line2.length)), CANVAS_W / 2, 182, PAL.gray, 8, 'center');
+  if (t > line1.length + line2.length + 10)
+    drawText(line3.substring(0, Math.min(t - line1.length - line2.length - 10, line3.length)), CANVAS_W / 2, 198, PAL.red, 9, 'center');
 
   // Menu
   const blink = Math.sin(frameCount * 0.06) > 0;
   if (blink) drawText('[ PRESS ENTER TO BEGIN ]', CANVAS_W / 2, 240, PAL.white, 9, 'center');
 
-  drawText('NEW GAME - Enter', CANVAS_W / 2, 270, PAL.white, 8, 'center');
-  drawText('LOAD GAME - L', CANVAS_W / 2, 285, PAL.gray, 8, 'center');
+  drawText('NEW GAME - Enter', CANVAS_W / 2, 268, PAL.white, 8, 'center');
+  drawText('LOAD GAME - L', CANVAS_W / 2, 282, PAL.gray, 8, 'center');
 
-  drawText('WASD/Arrows: Move | Space/E: Attack', CANVAS_W / 2, 310, PAL.darkgray, 7, 'center');
-  drawText('I: Inventory | T: Tech | C: Stats | M: Missions', CANVAS_W / 2, 322, PAL.darkgray, 7, 'center');
+  drawText('WASD: Move | Space: Attack | F: Talk', CANVAS_W / 2, 305, PAL.darkgray, 7, 'center');
+  drawText('I: Inventory | T: Tech | C: Stats | M: Missions | Tab: Map', CANVAS_W / 2, 317, PAL.darkgray, 7, 'center');
+
+  // Scanline overlay
+  ctx.globalAlpha = 0.03;
+  for (let sy = 0; sy < CANVAS_H; sy += 2) {
+    ctx.fillStyle = PAL.black;
+    ctx.fillRect(0, sy, CANVAS_W, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Glitch scanline
+  if (glitch) {
+    ctx.fillStyle = PAL.nexus;
+    ctx.globalAlpha = 0.1;
+    ctx.fillRect(0, Math.random() * CANVAS_H, CANVAS_W, 2);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawInventory() {
