@@ -85,6 +85,115 @@ function sfx_deny() { playSound(200, 0.15, 'square', 0.15); playSound(150, 0.15,
 function sfx_explosion() { playSound(60, 0.3, 'sawtooth', 0.3); playSound(30, 0.5, 'square', 0.2); }
 function sfx_drone() { playSound(800, 0.05, 'sine', 0.08); }
 
+// --- AMBIENT AUDIO ---
+let ambientState = { lastNote: 0, musicTimer: 0, combatMusic: false, droneNode: null, droneGain: null };
+
+function startAmbientDrone() {
+  ensureAudio();
+  if (ambientState.droneNode) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 55;
+    gain.gain.value = 0;
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    ambientState.droneNode = osc;
+    ambientState.droneGain = gain;
+  } catch(e) {}
+}
+
+function updateAmbientAudio() {
+  if (!audioCtx) return;
+  startAmbientDrone();
+
+  // Ambient drone volume - louder near NEXUS, at night
+  if (ambientState.droneGain) {
+    let targetVol = 0.02;
+    if (isNightTime()) targetVol = 0.04;
+    // Near NEXUS
+    for (const e of enemies) {
+      if (e.alive && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) < 10) {
+        targetVol = Math.max(targetVol, 0.06);
+        break;
+      }
+    }
+    // Sanity affects drone
+    if (player.sanity < 30) targetVol += (30 - player.sanity) / 30 * 0.04;
+    const g = ambientState.droneGain.gain;
+    g.setTargetAtTime(targetVol, audioCtx.currentTime, 0.5);
+
+    // Shift drone frequency based on danger
+    if (ambientState.droneNode) {
+      let targetFreq = 55;
+      if (ambientState.combatMusic) targetFreq = 82;
+      if (player.sanity < 20) targetFreq = 40 + Math.random() * 10;
+      ambientState.droneNode.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 1);
+    }
+  }
+
+  // Check combat state
+  let inCombat = false;
+  for (const e of enemies) {
+    if (e.alive && e.alertTimer > 0 && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) < 12) {
+      inCombat = true; break;
+    }
+  }
+  ambientState.combatMusic = inCombat;
+
+  // Procedural music notes
+  ambientState.musicTimer--;
+  if (ambientState.musicTimer <= 0) {
+    if (inCombat) {
+      // Tense combat notes
+      const combatNotes = [110, 130, 147, 165, 196, 220];
+      playSound(combatNotes[Math.floor(Math.random() * combatNotes.length)], 0.2, 'square', 0.06);
+      ambientState.musicTimer = 15 + Math.floor(Math.random() * 15);
+    } else if (isNightTime()) {
+      // Eerie night notes
+      const nightNotes = [110, 123, 147, 165, 185];
+      playSound(nightNotes[Math.floor(Math.random() * nightNotes.length)], 0.4, 'sine', 0.03);
+      ambientState.musicTimer = 90 + Math.floor(Math.random() * 120);
+    } else {
+      // Peaceful exploration
+      const dayNotes = [220, 261, 294, 330, 349, 392, 440];
+      playSound(dayNotes[Math.floor(Math.random() * dayNotes.length)], 0.3, 'triangle', 0.025);
+      ambientState.musicTimer = 120 + Math.floor(Math.random() * 180);
+    }
+  }
+
+  // Weather sounds
+  if (weather.type === 'rain' || weather.type === 'thunderstorm') {
+    if (frameCount % 10 === 0) {
+      playSound(100 + Math.random() * 200, 0.1, 'triangle', 0.01);
+    }
+  }
+
+  // Sanity whispers at low sanity
+  if (player.sanity < 15 && frameCount % 300 === 0) {
+    playSound(200 + Math.random() * 100, 0.5, 'sawtooth', 0.03);
+  }
+
+  // Heartbeat at low HP
+  if (player.hp < player.maxHp * 0.25) {
+    const hbRate = 30 + Math.floor((1 - player.hp / (player.maxHp * 0.25)) * 20);
+    if (frameCount % hbRate === 0) {
+      playSound(60, 0.1, 'sine', 0.08);
+      setTimeout(() => playSound(50, 0.08, 'sine', 0.06), 100);
+    }
+  }
+}
+
+function sfx_terrain() {
+  const tile = map[player.y] && map[player.y][player.x];
+  if (tile === T.SNOW || tile === T.ICE) playSound(200 + Math.random()*80, 0.04, 'triangle', 0.03);
+  else if (tile === T.SWAMP) playSound(60 + Math.random()*30, 0.06, 'triangle', 0.04);
+  else if (tile === T.WATER || tile === T.BRIDGE) playSound(150 + Math.random()*100, 0.05, 'sine', 0.03);
+  else sfx_step();
+}
+
 // --- INPUT ---
 const keys = {};
 const keysJustPressed = {};
@@ -1588,7 +1697,7 @@ function updatePlayer() {
       player.y = ny;
       player.moveTimer = keys['Shift'] ? 4 : 8; // Run with shift
       if (keys['Shift']) player.stamina = Math.max(0, player.stamina - 0.5);
-      sfx_step();
+      sfx_terrain();
       revealArea(player.x, player.y, 3 + Math.floor(player.perception / 2));
 
       // Pick up items
@@ -2505,8 +2614,30 @@ function drawCharStats() {
     }
   }
 
+  // Perks
+  drawText('--- Perks ---', 20, 255, PAL.yellow, 8);
+  const availablePerks = [
+    { id: 'ghost', name: 'Ghost', desc: 'Silent movement', req: 'Stealth 5', check: () => player.stealth >= 5 },
+    { id: 'scavenger', name: 'Scavenger', desc: 'Double loot drops', req: 'Perception 5', check: () => player.perception >= 5 },
+    { id: 'berserker', name: 'Berserker', desc: '2x damage below 20% HP', req: 'Strength 6', check: () => player.strength >= 6 },
+    { id: 'cold_adapted', name: 'Cold Adapted', desc: 'No snow slowdown', req: 'Endurance 5', check: () => player.endurance >= 5 },
+    { id: 'technophage', name: 'Technophage', desc: 'NEXUS cores heal +20 HP', req: 'Tech Skill 4', check: () => player.techSkill >= 4 },
+    { id: 'dead_signal', name: 'Dead Signal', desc: '-3 enemy detect range', req: 'Stealth 7', check: () => player.stealth >= 7 },
+  ];
+  let py2 = 268;
+  for (const perk of availablePerks) {
+    const owned = player.perks.includes(perk.id);
+    const canGet = !owned && perk.check() && player.level % 5 === 0 && player.statPoints > 0;
+    const col = owned ? PAL.nexusglow : (canGet ? PAL.lightgreen : PAL.darkgray);
+    drawText((owned ? '[*] ' : '[ ] ') + perk.name + ' - ' + perk.desc + ' (' + perk.req + ')', 25, py2, col, 6);
+    py2 += 10;
+  }
+  if (player.level >= 5 && player.level % 5 === 0 && player.statPoints > 0) {
+    drawText('Press P to select a perk!', 25, py2 + 4, PAL.yellow, 7);
+  }
+
   // Abilities
-  drawText('--- Abilities ---', 20, 260, PAL.yellow, 8);
+  drawText('--- Abilities ---', 20, py2 + 18, PAL.yellow, 8);
   const abils = [
     { name: 'EMP Pulse', key: 'emp', unlock: 'Tech Skill 3' },
     { name: 'Cloaking', key: 'cloak', unlock: 'Cloaking Device (craft)' },
@@ -2708,6 +2839,7 @@ function update() {
     updateEnemies();
     updateProjectiles();
     updateParticles();
+    updateAmbientAudio();
 
     // Time of day
     timeOfDay += 1 / DAY_LENGTH;
