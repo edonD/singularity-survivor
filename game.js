@@ -1582,18 +1582,26 @@ function drawTile(tx, ty, sx, sy) {
   switch (tile) {
     case T.GRASS:
       drawRect(x, y, TILE, TILE, PAL.green);
-      // Grass detail
+      // Grass detail with wind animation
       if ((tx + ty) % 3 === 0) drawRect(x + 4, y + 6, 2, 2, PAL.lightgreen);
-      if ((tx * 7 + ty * 3) % 5 === 0) drawRect(x + 10, y + 3, 1, 3, PAL.lightgreen);
+      if ((tx * 7 + ty * 3) % 5 === 0) {
+        const windSway = Math.sin((frameCount + tx * 13 + ty * 7) * 0.03) * 1;
+        drawRect(x + 10 + windSway, y + 3, 1, 3, PAL.lightgreen);
+      }
+      if ((tx * 3 + ty * 11) % 7 === 0) drawRect(x + 7, y + 10, 1, 2, PAL.darkgreen);
+      // Flowers
+      if ((tx * 17 + ty * 23) % 31 === 0) drawRect(x + 8, y + 5, 2, 2, PAL.yellow);
+      if ((tx * 13 + ty * 19) % 37 === 0) drawRect(x + 3, y + 9, 2, 2, PAL.lightred);
       break;
     case T.TREE:
       drawRect(x, y, TILE, TILE, PAL.green);
       // Trunk
       drawRect(x + 6, y + 10, 4, 6, PAL.brown);
-      // Foliage
-      drawRect(x + 2, y + 2, 12, 10, PAL.darkgreen);
-      drawRect(x + 4, y, 8, 4, PAL.darkgreen);
-      drawRect(x + 3, y + 3, 10, 6, PAL.lightgreen);
+      // Foliage with wind sway
+      const treeSway = Math.sin((frameCount + tx * 17 + ty * 11) * 0.02) * 1;
+      drawRect(x + 2 + treeSway, y + 2, 12, 10, PAL.darkgreen);
+      drawRect(x + 4 + treeSway, y, 8, 4, PAL.darkgreen);
+      drawRect(x + 3 + treeSway * 0.5, y + 3, 10, 6, PAL.lightgreen);
       break;
     case T.WATER:
       drawRect(x, y, TILE, TILE, PAL.water);
