@@ -404,8 +404,15 @@ const ITEMS = {
   berries: { name: 'Wild Berries', type: 'consumable', icon: 'berry', desc: 'Restores 15 hunger. May be poisonous.',
     use: p => {
       p.hunger = Math.min(100, p.hunger + 15);
-      if (Math.random() < 0.2) { p.hp -= 10; addMessage('Poisonous berries!', PAL.red); }
+      if (Math.random() < 0.15 && !p.perks.includes('scavenger')) { p.hp -= 10; addMessage('Poisonous berries!', PAL.red); }
+      else addMessage('Berries taste... okay.', PAL.lightgreen);
     }
+  },
+  herbal_tea: { name: 'Herbal Tea', type: 'consumable', icon: 'tea', desc: 'Restores 20 thirst + 15 sanity.',
+    use: p => { p.thirst = Math.min(100, p.thirst + 20); p.sanity = Math.min(p.maxSanity, p.sanity + 15); addMessage('The warmth is comforting.', PAL.lightgreen); }
+  },
+  trail_mix: { name: 'Trail Mix', type: 'consumable', icon: 'food', desc: 'Restores 25 hunger + 10 stamina.',
+    use: p => { p.hunger = Math.min(100, p.hunger + 25); p.stamina = Math.min(p.maxStamina, p.stamina + 10); }
   },
   raw_meat: { name: 'Raw Meat', type: 'resource', icon: 'meat', desc: 'Needs cooking. Dangerous to eat raw.' },
   wood: { name: 'Wood', type: 'resource', icon: 'wood', desc: 'Basic building material from trees' },
@@ -519,6 +526,8 @@ const RECIPES = [
   { name: 'Stimulant', result: 'stim', count: 1, needs: { fiber: 3, berries: 2 }, category: 'utility' },
   { name: 'Snare Trap', result: 'snare_trap', count: 2, needs: { wire: 2, wood: 1 }, category: 'stealth' },
   { name: 'EMP Mine', result: 'emp_mine', count: 1, needs: { chip: 1, battery: 1, wire: 2 }, category: 'offense' },
+  { name: 'Herbal Tea', result: 'herbal_tea', count: 2, needs: { fiber: 2, berries: 1 }, category: 'utility' },
+  { name: 'Trail Mix', result: 'trail_mix', count: 2, needs: { berries: 2, food: 1 }, category: 'utility' },
 ];
 
 // --- ENEMY TYPES ---
