@@ -4637,7 +4637,7 @@ function update() {
   } else if (gameState === 'paused') {
     if (justPressed('p') || justPressed('P') || justPressed('Escape')) { gameState = 'playing'; }
     if (justPressed('s') || justPressed('S')) { saveGame(); }
-    if (justPressed('q') || justPressed('Q')) { gameState = 'title'; }
+    if (justPressed('q') || justPressed('Q')) { gameState = 'title'; titleMelodyIdx = 0; }
   } else if (gameState === 'gameover') {
     if (justPressed('Enter')) { gameState = 'title'; }
   }
