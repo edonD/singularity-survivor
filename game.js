@@ -2862,6 +2862,9 @@ function updateEnemies() {
     // Stationary enemies don't move
     if (t.behavior === 'stationary' || t.speed === 0) continue;
 
+    // Mimic ambush: stays still until player is very close, then attacks
+    if (e.type === 'mimic' && e.state !== 'hunting' && dist > 2) continue;
+
     const moveSpeed = t.speed === 2 ? 10 : (t.speed === 1.5 ? 12 : 15);
 
     if (e.moveTimer >= moveSpeed) {
