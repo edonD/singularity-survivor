@@ -327,7 +327,9 @@ let player = {
   perks: [],
   inventory: [],
   equipped: { weapon: null, armor: null, utility: null },
-  abilities: { emp: false, cloak: false, hack: false, shield: false },
+  abilities: { emp: false, cloak: false, hack: false, shield: false, overdrive: false },
+  overdriveCooldown: 0,
+  overdriveTimer: 0,
   cloakTimer: 0,
   shieldTimer: 0,
   empCooldown: 0,
@@ -2176,6 +2178,8 @@ function playerAttack() {
   let dmg = player.attack + (weapon ? weapon.attack : 0);
   // Berserker perk: 2x damage below 20% HP
   if (player.perks.includes('berserker') && player.hp < player.maxHp * 0.2) dmg *= 2;
+  // Overdrive: 2x damage
+  if (player.overdriveTimer > 0) dmg *= 2;
 
   sfx_hit();
 
@@ -2443,6 +2447,23 @@ function updatePlayer() {
     player.shieldTimer = 300;
     addMessage('Signal Shield activated!', PAL.cyan);
   }
+  if (justPressed('5') && player.abilities.overdrive && player.overdriveCooldown <= 0) {
+    player.overdriveTimer = 300; // 5 seconds
+    player.overdriveCooldown = 1200; // 20 second cooldown
+    addMessage('OVERDRIVE! Speed and damage doubled!', PAL.orange);
+    screenFlash = 3;
+    screenFlashColor = 'rgba(200,100,0,0.3)';
+  }
+
+  // Overdrive effects
+  if (player.overdriveTimer > 0) {
+    player.overdriveTimer--;
+    if (player.moveTimer > 2) player.moveTimer = Math.floor(player.moveTimer / 2);
+  }
+  if (player.overdriveCooldown > 0) player.overdriveCooldown--;
+
+  // Unlock overdrive from stats
+  if (player.strength >= 7 && player.endurance >= 7) player.abilities.overdrive = true;
 
   // Cooldowns
   if (player.attackCooldown > 0) player.attackCooldown--;
@@ -3755,6 +3776,7 @@ function drawHUD() {
   if (player.abilities.cloak) drawText('[2]Cloak' + (player.cloakTimer > 0 ? '*' : ''), 55, abilLine, player.cloakTimer > 0 ? PAL.nexusglow : PAL.cyan, 6);
   if (player.abilities.hack) drawText('[3]Hack', 110, abilLine, player.hackCooldown > 0 ? PAL.gray : PAL.cyan, 6);
   if (player.abilities.shield) drawText('[4]Shield', 150, abilLine, player.shieldTimer > 0 ? PAL.nexusglow : PAL.cyan, 6);
+  if (player.abilities.overdrive) drawText('[5]Overdrive' + (player.overdriveTimer > 0 ? '*' : ''), 195, abilLine, player.overdriveTimer > 0 ? PAL.orange : (player.overdriveCooldown > 0 ? PAL.gray : PAL.orange), 6);
 }
 
 function drawMinimap(mx, my, mw, mh) {
@@ -4227,6 +4249,7 @@ function drawCharStats() {
     { name: 'Cloaking', key: 'cloak', unlock: 'Cloaking Device (craft)' },
     { name: 'Hacking', key: 'hack', unlock: 'Tech Skill 5' },
     { name: 'Signal Shield', key: 'shield', unlock: 'Tech Skill 7' },
+    { name: 'Overdrive', key: 'overdrive', unlock: 'Strength 7 + Endurance 7' },
   ];
   for (let i = 0; i < abils.length; i++) {
     const a = abils[i];
