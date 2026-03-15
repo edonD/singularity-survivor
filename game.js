@@ -2486,6 +2486,7 @@ function updatePlayer() {
   if (nearCampfire && frameCount % 120 === 0) {
     player.sanity = Math.min(player.maxSanity, player.sanity + 1);
     player.hp = Math.min(player.maxHp, player.hp + 0.5);
+    player.stamina = Math.min(player.maxStamina, player.stamina + 3);
   }
 
   // NPC interaction
@@ -2637,6 +2638,18 @@ function updatePlayer() {
       ];
       addMessage(fragments[Math.floor(Math.random() * fragments.length)], PAL.gray);
       player.sanity = Math.min(player.maxSanity, player.sanity + 5);
+    } else if (eventRoll < 0.55) {
+      // Meteor shower / debris
+      addMessage('Debris falls from orbit... NEXUS satellites colliding?', PAL.orange);
+      // Drop some loot
+      const sx = player.x + Math.floor(Math.random() * 20) - 10;
+      const sy = player.y + Math.floor(Math.random() * 20) - 10;
+      if (sx > 0 && sx < MAP_W && sy > 0 && sy < MAP_H && !SOLID.has(map[sy][sx])) {
+        items_on_map.push({ x: sx, y: sy, item: 'scrap' });
+        items_on_map.push({ x: sx + 1, y: sy, item: 'chip' });
+        spawnParticles(sx, sy, PAL.orange, 10, 'fire');
+        screenShake = 5;
+      }
     } else if (eventRoll < 0.65) {
       // Strange sky event
       addMessage('The sky flickers with geometric patterns...', PAL.nexusglow);
