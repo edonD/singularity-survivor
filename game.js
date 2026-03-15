@@ -2344,16 +2344,20 @@ function updatePlayer() {
           addMessage('Found wild berries!', PAL.lightgreen);
         }
       }
-      // Collect wood from trees (adjacent)
+      // Collect wood from trees and fiber from bushes (adjacent)
       if (justPressed('f') || justPressed('F')) {
         const dirs2 = [[0,1],[0,-1],[-1,0],[1,0]];
         for (const dd of dirs2) {
           const tx2 = player.x + dd[0], ty2 = player.y + dd[1];
-          if (tx2 >= 0 && tx2 < MAP_W && ty2 >= 0 && ty2 < MAP_H && map[ty2][tx2] === T.TREE) {
-            if (addItem('wood')) {
-              addMessage('Gathered wood.', PAL.lightgreen);
+          if (tx2 >= 0 && tx2 < MAP_W && ty2 >= 0 && ty2 < MAP_H) {
+            if (map[ty2][tx2] === T.TREE) {
+              if (addItem('wood')) addMessage('Gathered wood.', PAL.lightgreen);
+              break;
             }
-            break;
+            if (map[ty2][tx2] === T.BUSH || map[ty2][tx2] === T.SWAMP_TREE) {
+              if (addItem('fiber')) addMessage('Gathered fiber.', PAL.lightgreen);
+              break;
+            }
           }
         }
       }

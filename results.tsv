@@ -42,3 +42,4 @@ bfb787d	12	9	85	keep	Fixed hacking trigger, randomized hack rewards (5 possible 
 fc179ae	12	9	85	keep	Ruins discovery XP, title melody reset fix, 4,680 LOC
 859eca5	12	9	85	keep	Animal migration events, 5 mysterious radio signals (incl. your own voice recording)
 876e9ce	12	9	85	keep	Overdrive ability (2x speed+dmg for 5s), 5 abilities total, Strength/Endurance build reward
+0def0de	12	9	85	keep	Orange spark aura during Overdrive, visual ability feedback
