@@ -3804,7 +3804,18 @@ function drawTitle() {
 
   drawText('WASD: Move | Space: Attack | F: Interact', CANVAS_W / 2, 305, PAL.darkgray, 7, 'center');
   drawText('I: Inv | T: Craft | C: Stats | M: Missions | Tab: Map', CANVAS_W / 2, 317, PAL.darkgray, 7, 'center');
-  drawText('v0.9.0 — Built by Claude Code', CANVAS_W / 2, CANVAS_H - 6, '#1a1a2a', 6, 'center');
+  drawText('v0.9.5 — Built by Claude Code', CANVAS_W / 2, CANVAS_H - 6, '#1a1a2a', 6, 'center');
+
+  // Falling NEXUS code on title screen
+  if (frameCount % 3 === 0) {
+    for (let ci = 0; ci < 3; ci++) {
+      const cx = Math.random() * CANVAS_W;
+      const cy = (frameCount * 1.5 + ci * 100) % CANVAS_H;
+      ctx.globalAlpha = 0.1;
+      drawText(String.fromCharCode(48 + Math.floor(Math.random() * 10)), cx, cy, PAL.nexus, 6);
+      ctx.globalAlpha = 1;
+    }
+  }
 
   // Scanline overlay
   ctx.globalAlpha = 0.03;
