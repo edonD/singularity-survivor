@@ -249,6 +249,19 @@ let weather = {
 // --- TEMPERATURE ---
 let temperature = 20; // celsius, affects player
 
+// --- FLOATING DAMAGE NUMBERS ---
+let floatingNumbers = []; // {x, y, text, color, life}
+
+function addFloatingNumber(tx, ty, text, color) {
+  floatingNumbers.push({
+    x: tx * TILE + 8,
+    y: ty * TILE,
+    text, color,
+    life: 40,
+    vy: -1.5
+  });
+}
+
 // --- SCREEN EFFECTS ---
 let screenShake = 0;
 let screenFlash = 0;
@@ -1928,9 +1941,13 @@ function killEnemy(e) {
   const t = ENEMY_TYPES[e.type];
   addXP(t.xp);
   player.kills++;
+  // Death explosion: multi-colored particle burst
   spawnParticles(e.x, e.y, t.color, 12);
+  spawnParticles(e.x, e.y, PAL.white, 4, 'spark');
+  spawnParticles(e.x, e.y, PAL.orange, 3, 'fire');
   sfx_explosion();
-  screenShake = 6;
+  screenShake = t.boss ? 15 : 6;
+  addFloatingNumber(e.x, e.y, '+' + t.xp + ' XP', PAL.yellow);
 
   // Perk: Scavenger doubles drops
   const dropMult = player.perks.includes('scavenger') ? 2 : 1;
@@ -2047,6 +2064,7 @@ function playerAttack() {
           e.hp -= finalDmg;
           if (weapon && weapon.stun) e.stunTimer = 60;
           spawnParticles(e.x, e.y, backstab ? PAL.yellow : PAL.red, backstab ? 10 : 5);
+          addFloatingNumber(e.x, e.y, '-' + finalDmg, backstab ? PAL.yellow : PAL.lightred);
           if (backstab) {
             addMessage('BACKSTAB! ' + ENEMY_TYPES[e.type].name + ' for ' + finalDmg + '!', PAL.yellow);
             screenShake = 6;
@@ -2609,6 +2627,7 @@ function updateEnemies() {
           screenShake = 8;
           screenFlash = 4;
           screenFlashColor = 'rgba(200,0,0,0.3)';
+          addFloatingNumber(player.x, player.y, '-' + dmg, PAL.red);
           addMessage(ENEMY_TYPES[e.type].name + ' hits for ' + dmg + ' damage!', PAL.lightred);
           spawnParticles(player.x, player.y, PAL.red, 5);
         }
@@ -2655,6 +2674,7 @@ function updateProjectiles() {
       if (e.alive && e.x === p.x && e.y === p.y) {
         e.hp -= p.damage;
         spawnParticles(e.x, e.y, PAL.red, 5);
+        addFloatingNumber(e.x, e.y, '-' + p.damage, PAL.lightred);
         addMessage('Hit ' + ENEMY_TYPES[e.type].name + ' for ' + p.damage + ' damage!', PAL.lightred);
         if (e.hp <= 0) killEnemy(e);
         hit = true;
@@ -3165,6 +3185,19 @@ function drawGame() {
     msgY -= 10;
   }
 
+  // Floating damage numbers
+  for (let fi = floatingNumbers.length - 1; fi >= 0; fi--) {
+    const fn = floatingNumbers[fi];
+    const fsx = fn.x - camera.x * TILE;
+    const fsy = fn.y - camera.y * TILE;
+    ctx.globalAlpha = fn.life / 40;
+    drawText(fn.text, fsx, fsy, fn.color, 8, 'center');
+    ctx.globalAlpha = 1;
+    fn.y += fn.vy;
+    fn.life--;
+    if (fn.life <= 0) floatingNumbers.splice(fi, 1);
+  }
+
   // Contextual interaction hints
   let interactHint = '';
   const adjTiles = [[0,1],[0,-1],[-1,0],[1,0]];
@@ -3338,6 +3371,23 @@ function drawMinimap(mx, my, mw, mh) {
 }
 
 // --- SCREENS ---
+// Title music
+let titleMusicTimer = 0;
+const titleMelody = [196, 220, 165, 196, 147, 165, 131, 147, 165, 196, 220, 262, 220, 196, 165, 147];
+let titleMelodyIdx = 0;
+
+function playTitleMusic() {
+  if (!audioCtx || gameState !== 'title') return;
+  titleMusicTimer--;
+  if (titleMusicTimer <= 0) {
+    const note = titleMelody[titleMelodyIdx % titleMelody.length];
+    playSound(note, 0.8, 'sine', 0.04, 'music');
+    playSound(note * 0.5, 1.2, 'triangle', 0.02, 'music');
+    titleMelodyIdx++;
+    titleMusicTimer = 50;
+  }
+}
+
 function drawTitle() {
   ctx.fillStyle = '#050510';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -4037,6 +4087,7 @@ function loadGame() {
 // --- MAIN LOOP ---
 function update() {
   if (gameState === 'title') {
+    playTitleMusic();
     if (justPressed('Enter')) {
       generateMap();
       gameState = 'playing';

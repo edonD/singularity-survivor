@@ -13,3 +13,4 @@ c8d2711	12	7	50	keep	Enemy AI state machine (unaware/suspicious/hunting/lost), b
 4f14fb0	12	8	60	keep	Hacking mini-game, enemy HP scaling per day, improved spawn circle, swarm/sentinel day gates
 14f2b78	12	8	65	keep	NEXUS anomaly zones with trippy visual effects, campfire particles, 20 terminals, quantum chip loot
 52e1490	12	8	65	keep	4-page cinematic intro, contextual F-key interaction hints, 4,113 LOC
+35886ea	12	8	65	keep	Map markers (place/clear), 4 rare unique items, 37 item types, enhanced minimap
