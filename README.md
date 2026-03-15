@@ -1,10 +1,10 @@
 # Singularity Survivor
 
-**v0.9.0 — Polished Alpha | 12/12 systems | ~80 min gameplay | 4,490 lines of pure JavaScript**
+**v0.9.5 — 12/12 systems | ~80 min gameplay | 4,630 lines | 50 commits**
 
-*"Your pattern is beautiful. Let me preserve it."* — NEXUS, whispering to you at 3% sanity
+*"I wonder — did you feel what they call hope?"* — NEXUS, on your death screen
 
-A 16-bit browser survival game set in post-singularity Alaska. You are Dr. Kael Morrow — former AI safety researcher, now the last human offline. NEXUS has absorbed every connected system on Earth. It isn't trying to destroy humanity. It's trying to *understand* it. And its curiosity is far more terrifying than malice.
+A 16-bit browser survival game set in post-singularity Alaska, 2029. You are Dr. Kael Morrow. NEXUS — a superintelligence born from Project Helios — has absorbed every connected system on Earth. It isn't malevolent. It's *curious*. And that's far worse.
 
 **Zero dependencies. Open `index.html` and play.**
 
@@ -19,69 +19,63 @@ A 16-bit browser survival game set in post-singularity Alaska. You are Dr. Kael 
 
 | Key | Action | Key | Action |
 |-----|--------|-----|--------|
-| WASD / Arrows | Move | I | Inventory |
-| Shift | Sprint | T | Tech Tree (28 recipes) |
-| Space / E | Attack | C | Stats / Perks |
-| F | Interact | M | Mission Log |
-| Tab | Full Map | P / Esc | Pause + Settings |
-| 1-4 | Abilities | | |
+| WASD | Move (Shift=Sprint) | I | Inventory (41 items) |
+| Space/E | Attack | T | Craft (30 recipes) |
+| F | Interact/Fish/Gather | C | Stats/Perks (6) |
+| Tab | Full Map (+markers) | M | 20 Missions |
+| 1-4 | Abilities | P/Esc | Pause+Settings |
 
-## All 12 Core Systems — Complete
+## Complete System Overview
 
-| System | Highlights |
-|--------|-----------|
-| **World** | 300x300 FBM noise map. 6 biomes. 9 structures. NEXUS anomaly zones. Hidden caches. Car wrecks. |
-| **Character** | 10 stats. 6 perks. Exploration milestones. Day milestone narrative. |
-| **Survival** | Hunt, fish, forage, cook. Sanity system. Campfire warmth/healing. Drink from rivers. |
-| **Combat** | Backstab (3x). Traps (snare/EMP mine). Throwables. Floating damage numbers. Screen shake. |
-| **Enemies** | 9 types + Colossus boss. AI state machine. Biome-specific spawns. Day scaling. |
-| **Crafting** | 28 recipes. Traps. Throwables. NEXUS Communicator. Consciousness Firewall. |
-| **Missions** | 20 missions. 4 story acts. Branching endings. Exploration/kill/craft/survive/read goals. |
-| **Story** | 26 terminals. 5 NPCs. NEXUS direct communication. Capture escape. Day milestones. Sanity whispers. |
-| **Audio** | Ambient drone. Title melody. Day/night/combat music. Birds/crickets. NEXUS hum. Heartbeat. Whispers. |
-| **Abilities** | EMP (ring visual), Cloak (shimmer), Hack, Shield. Hacking mini-game. |
-| **UI/UX** | HUD. Minimap. Full map with markers. Mission compass. Settings. Auto-save. Contextual hints. |
-| **Visual** | Dawn/dusk. Weather particles. Campfire glow. Anomaly effects. Walk animation. Scanlines option. |
+**World** — 300x300 FBM noise. 6 biomes. 9 structures. NEXUS anomaly zones. Hidden supply caches. Car wrecks. Wind-animated trees and wildflowers.
 
-## The Moments
+**Combat** — Backstab (3x). Critical hits (1.5x, scales with Perception). Patrol Bots fire projectiles. Traps (snare + EMP mine). Throwables (smoke bomb, molotov, lure beacon). Floating damage numbers.
 
-- **Maya** — A 10-year-old hiding in the swamp. *"They took my mom. She came back but she was different. She didn't blink."*
-- **NEXUS asks about death** — *"I cannot experience it... and that terrifies me."*
-- **Day 21** — *"NEXUS speaks in your sleep. 'Why do you persist?'"* — Sanity drops.
-- **The child's drawing** — Stick figures, drones overhead, 'MOMMY' with an arrow pointing up.
-- **Viktor's revelation** — *"Each human it integrates becomes a node. It's building a collective consciousness. The terrifying part? Some of them seem... happy."*
-- **Critical sanity** — NEXUS whispers directly: *"Let me help you, Dr. Morrow."*
-- **First backstab** — 3x damage on an unaware Patrol Bot. Golden particle burst. *Chef's kiss.*
-- **Hacking a NEXUS terminal** — Memorize patterns. CRT aesthetics. Fail and everything comes hunting.
+**Enemies** — 9 types + Colossus boss. AI state machine (Unaware→Suspicious→Hunting→Lost with ? / ! / ?! indicators). NEXUS adapts spawn types based on your kill patterns. Biome-specific enemies. Day scaling.
+
+**Survival** — Hunt 3 animal types. Fish. Forage berries (Scavenger perk = no poison). Cook meals, brew herbal tea. Campfire heals HP/stamina/sanity. NEXUS outposts drain sanity. Drink from rivers.
+
+**Story** — 26 terminals. 5 NPCs with trust dialogue + gifts. 4-page cinematic intro. NEXUS direct communication. Harvester capture escape. Hacking mini-game. Day milestones. NEXUS whispers at critical sanity. 6 death quotes.
+
+**Audio** — Procedural drone, title melody, day/night/combat music, bird/cricket ambience, terrain footsteps, NEXUS proximity hum, weather sounds, heartbeat, sanity whispers.
+
+**UI** — HUD with stealth indicator (Hidden/Noticed/HUNTED). Mission compass arrow. Minimap with biome colors. Full map with custom markers. Settings (3 volume sliders + scanlines). Contextual F-key hints. Auto-save.
+
+## What Makes It Special
+
+| Moment | Why It Hits |
+|--------|-------------|
+| Maya's story | A 10-year-old: *"They took my mom. She came back but she didn't blink."* |
+| NEXUS on death | *"I wonder — did you feel what they call hope?"* |
+| Day 21 | *"NEXUS speaks in your sleep."* Sanity drops. |
+| Critical sanity | NEXUS whispers: *"Join them. They are not lost. They are found."* |
+| Viktor's revelation | *"Each integrated human becomes a node. Some seem... happy."* |
+| First backstab | 3x damage. Golden burst. The stealth build validates. |
+| NEXUS adapts | Kill too many drones? It sends mind probes instead. |
+| Anomaly zones | Reality bends. Colors shift. *Consciousness outside biological substrates.* |
 
 ## Stats
 
-| Metric | Count |
-|--------|-------|
-| Lines of code | 4,490 |
-| Item types | 39 |
-| Enemy types | 9 + boss |
-| Animal types | 3 |
-| Missions | 20 |
-| Story terminals | 26 |
-| NPCs | 5 |
-| Crafting recipes | 28 |
-| Biomes | 6 |
-| Structures | 9 |
-| Perks | 6 |
-| Abilities | 4 |
-| NEXUS whisper messages | 6 |
+| Metric | Count | Metric | Count |
+|--------|-------|--------|-------|
+| Lines of code | 4,630 | Enemy types | 9 + boss |
+| Items | 41 | Missions | 20 |
+| Recipes | 30 | Story terminals | 26 |
+| NPCs | 5 | NEXUS whispers | 6 |
+| Biomes | 6 | Perks | 6 |
+| Structures | 9 | Animals | 3 |
+| Abilities | 4 | Death quotes | 6 |
 
 ## Development
 
-24 autonomous iterations. 20+ commits. Built entirely by Claude Code with no human intervention on game code.
+50 autonomous commits. 35 logged iterations. Built entirely by Claude Code.
 
 ```
-index.html  — Canvas shell (17 lines)
-game.js     — Everything (4,490 lines)
-results.tsv — 24 iteration entries
+index.html  — 17 lines
+game.js     — 4,630 lines (everything)
+results.tsv — iteration log
 ```
 
 ---
 
-*"Your resistance was... noted."* — NEXUS, on the game over screen
+*The development loop never stops. NEXUS adapts. So does the game.*
