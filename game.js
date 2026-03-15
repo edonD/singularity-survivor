@@ -1824,10 +1824,22 @@ function playerAttack() {
       const tx = player.x + d[0] * r, ty = player.y + d[1] * r;
       for (const e of enemies) {
         if (e.alive && e.x === tx && e.y === ty) {
-          e.hp -= dmg;
+          let finalDmg = dmg;
+          let backstab = false;
+          // Backstab: if enemy is unaware (not alerted) and we attack, 3x damage
+          if (e.alertTimer <= 0) {
+            finalDmg *= 3;
+            backstab = true;
+          }
+          e.hp -= finalDmg;
           if (weapon && weapon.stun) e.stunTimer = 60;
-          spawnParticles(e.x, e.y, PAL.red, 5);
-          addMessage('Hit ' + ENEMY_TYPES[e.type].name + ' for ' + dmg + ' damage!', PAL.lightred);
+          spawnParticles(e.x, e.y, backstab ? PAL.yellow : PAL.red, backstab ? 10 : 5);
+          if (backstab) {
+            addMessage('BACKSTAB! ' + ENEMY_TYPES[e.type].name + ' for ' + finalDmg + '!', PAL.yellow);
+            screenShake = 6;
+          } else {
+            addMessage('Hit ' + ENEMY_TYPES[e.type].name + ' for ' + finalDmg + ' damage!', PAL.lightred);
+          }
           if (e.hp <= 0) killEnemy(e);
         }
       }
@@ -1898,6 +1910,31 @@ function updatePlayer() {
             items_on_map.splice(i, 1);
             addMessage('Picked up ' + ITEMS[itemId].name, PAL.lightgreen);
             sfx_pickup();
+            // Technophage perk: NEXUS cores heal
+            if (itemId === 'nexus_core' && player.perks.includes('technophage')) {
+              player.hp = Math.min(player.maxHp, player.hp + 20);
+              addMessage('Technophage: +20 HP from NEXUS core!', PAL.nexusglow);
+            }
+          }
+        }
+      }
+
+      // Forage from bushes
+      if (map[player.y][player.x] === T.BUSH && Math.random() < 0.15) {
+        if (addItem('berries')) {
+          addMessage('Found wild berries!', PAL.lightgreen);
+        }
+      }
+      // Collect wood from trees (adjacent)
+      if (justPressed('f') || justPressed('F')) {
+        const dirs2 = [[0,1],[0,-1],[-1,0],[1,0]];
+        for (const dd of dirs2) {
+          const tx2 = player.x + dd[0], ty2 = player.y + dd[1];
+          if (tx2 >= 0 && tx2 < MAP_W && ty2 >= 0 && ty2 < MAP_H && map[ty2][tx2] === T.TREE) {
+            if (addItem('wood')) {
+              addMessage('Gathered wood.', PAL.lightgreen);
+            }
+            break;
           }
         }
       }
@@ -2033,6 +2070,21 @@ function updatePlayer() {
   // Sanity effects
   if (player.sanity < 30 && frameCount % 600 === 0) {
     addMessage(player.sanity < 15 ? '...something is watching...' : 'You feel uneasy...', PAL.purple);
+  }
+
+  // Campfire proximity - warmth and sanity
+  let nearCampfire = false;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const cx = player.x + dx, cy = player.y + dy;
+      if (cx >= 0 && cx < MAP_W && cy >= 0 && cy < MAP_H && map[cy][cx] === T.CAMPFIRE) {
+        nearCampfire = true;
+      }
+    }
+  }
+  if (nearCampfire && frameCount % 120 === 0) {
+    player.sanity = Math.min(player.maxSanity, player.sanity + 1);
+    player.hp = Math.min(player.maxHp, player.hp + 0.5);
   }
 
   // NPC interaction
@@ -2414,12 +2466,25 @@ function drawGame() {
     }
   }
 
-  // Draw projectiles
+  // Draw projectiles with trails
   for (const p of projectiles) {
     const sx = (p.x - camera.x) * TILE;
     const sy = (p.y - camera.y) * TILE;
-    drawRect(sx + 5, sy + 5, 6, 6, p.color);
-    drawRect(sx + 6, sy + 6, 4, 4, PAL.white);
+    // Trail
+    for (let t = 1; t <= 3; t++) {
+      const tsx = sx - p.dx * t * TILE;
+      const tsy = sy - p.dy * t * TILE;
+      ctx.globalAlpha = 0.3 - t * 0.08;
+      drawRect(tsx + 6, tsy + 6, 4, 4, p.color);
+      ctx.globalAlpha = 1;
+    }
+    // Main projectile
+    drawRect(sx + 4, sy + 4, 8, 8, p.color);
+    drawRect(sx + 5, sy + 5, 6, 6, PAL.white);
+    // Glow
+    ctx.globalAlpha = 0.3;
+    drawRect(sx + 2, sy + 2, 12, 12, p.color);
+    ctx.globalAlpha = 1;
   }
 
   // Draw player
@@ -2495,6 +2560,35 @@ function drawGame() {
     if (player.sanity < 20 && frameCount % 120 < 5) {
       ctx.fillStyle = 'rgba(100, 0, 100, 0.15)';
       ctx.fillRect(0, Math.random() * CANVAS_H, CANVAS_W, 3);
+    }
+  }
+
+  // Campfire and NEXUS glow effects
+  for (let vy = 0; vy < VIEW_H; vy++) {
+    for (let vx = 0; vx < VIEW_W; vx++) {
+      const mx = camera.x + vx, my = camera.y + vy;
+      if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H && explored[my][mx]) {
+        if (map[my][mx] === T.CAMPFIRE) {
+          // Warm glow
+          const gx = vx * TILE + 8, gy = vy * TILE + 8;
+          const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 40);
+          grad.addColorStop(0, 'rgba(255, 150, 50, 0.15)');
+          grad.addColorStop(1, 'rgba(255, 100, 30, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(gx - 40, gy - 40, 80, 80);
+        }
+        if (map[my][mx] === T.TOWER) {
+          // NEXUS glow
+          const gx = vx * TILE + 8, gy = vy * TILE + 8;
+          ctx.globalAlpha = 0.08 + Math.sin(frameCount * 0.05) * 0.04;
+          const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 32);
+          grad.addColorStop(0, PAL.nexusglow);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(gx - 32, gy - 32, 64, 64);
+          ctx.globalAlpha = 1;
+        }
+      }
     }
   }
 
