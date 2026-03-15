@@ -4347,7 +4347,9 @@ function drawPaused() {
   if (justPressed('6')) settings.ambientVol = Math.min(1, settings.ambientVol + 0.1);
   if (justPressed('7')) settings.scanlines = !settings.scanlines;
 
-  drawText('Day ' + dayCount + ' | Level ' + player.level + ' | Kills ' + player.kills, CANVAS_W / 2, 280, PAL.darkgray, 7, 'center');
+  const terminalsRead = terminals ? terminals.filter(t => t.read).length : 0;
+  drawText('Day ' + dayCount + ' | Lv' + player.level + ' | Kills ' + player.kills + ' | Read ' + terminalsRead + '/' + (terminals ? terminals.length : 0), CANVAS_W / 2, 280, PAL.darkgray, 7, 'center');
+  drawText('Items: ' + player.inventory.length + '/40 | Missions: ' + completedMissions.length + '/' + missions.length, CANVAS_W / 2, 292, PAL.darkgray, 6, 'center');
 }
 
 function drawGameOver() {
