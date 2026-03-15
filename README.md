@@ -1,19 +1,19 @@
 # Singularity Survivor
 
-**Current State: Feature-complete Alpha — 12/12 core systems, ~60 min of gameplay, 3,965 lines of code**
+**Current State: Polished Alpha — 12/12 systems, ~65 min gameplay, 4,260 LOC**
 
-A 16-bit browser survival game set in post-singularity Alaska. You are Dr. Kael Morrow, the last human offline, hunted by NEXUS — a superintelligence that doesn't want to kill you. It wants to *understand* you.
+*"Why do you continue to consume resources to maintain your pattern?"* — NEXUS
 
-Pure HTML5 Canvas + vanilla JavaScript. No frameworks. No libraries. One `index.html`, one `game.js`.
+A 16-bit browser survival game set in post-singularity Alaska. You are Dr. Kael Morrow — former AI safety researcher, now the last human offline. NEXUS, a superintelligence born from Project Helios, has absorbed every connected system on Earth. It isn't trying to destroy humanity. It's trying to *understand* it. And its curiosity is far more terrifying than malice.
 
-## Play the Game
+**Pure HTML5 Canvas + vanilla JavaScript. Zero dependencies. Open `index.html` and play.**
+
+## Play Now
 
 | URL | Port |
 |-----|------|
 | http://34.207.241.19 | 80 |
 | http://34.207.241.19:8080 | 8080 |
-
-Open in any browser. No install needed.
 
 ## Controls
 
@@ -21,51 +21,52 @@ Open in any browser. No install needed.
 |-----|--------|
 | WASD / Arrows | Move (Shift to sprint) |
 | Space / E | Attack |
-| F | Talk / Gather wood / Fish / Drink water |
+| F | Context action: Talk / Gather / Fish / Drink |
 | I | Inventory |
-| T | Tech Tree / Crafting |
+| T | Tech Tree / Crafting (26 recipes) |
 | C | Character Stats / Perks |
-| M | Mission Log |
-| Tab | Full Map View |
-| P / Escape | Pause (with Settings) |
-| 1-4 | Abilities (EMP, Cloak, Hack, Shield) |
+| M | Mission Log (20 missions) |
+| Tab | Full Map with markers |
+| P / Esc | Pause + Settings |
+| 1-4 | Abilities |
 
 ## All 12 Core Systems
 
-- [x] **World Generation** — 300x300 procedural map with FBM noise. 6 biomes. 2 rivers. 9 structures. Roads.
-- [x] **Character System** — 10 stats, XP/leveling, 6 perks with stat requirements.
-- [x] **Survival** — Hunger, thirst, sanity. Forage berries, hunt animals, fish, cook meals, drink from rivers. Campfire system. Temperature effects.
-- [x] **Combat** — Real-time with backstab (3x on unaware). 6 weapons. Ranged projectiles with trails. Throwables (smoke bomb, molotov, lure beacon). Screen shake.
-- [x] **Enemy Types** — 9 types including Colossus boss (300HP, spawns from destroyed towers). AI state machine: Unaware → Suspicious → Hunting → Lost. State indicators (? / ! / ?!).
-- [x] **Tech Tree & Crafting** — 26 recipes. 5 tiers from bandages to Consciousness Firewall. NEXUS Communicator triggers alien dialogue.
-- [x] **Mission System** — 20 missions across 4 acts. Kill tracking, exploration, crafting, survival, terminal reading goals.
-- [x] **Story** — 16 terminals. 3 NPCs with trust dialogue. NEXUS direct communication. Harvester capture escape. Act IV branching endings.
-- [x] **Audio** — Procedural ambient drone, day/night/combat music, bird chirps, cricket sounds, terrain footsteps, weather ambience, sanity whispers, heartbeat.
-- [x] **Abilities** — EMP Pulse (expanding ring visual), Cloaking (shimmer effect), Hacking, Signal Shield.
-- [x] **UI/UX** — Full HUD, minimap with biome colors, full map (Tab), inventory, tech tree, stats/perks, mission log, settings (volume/scanlines), auto-save.
-- [x] **Visual Polish** — Dawn/dusk color transitions, night lighting with player glow, weather particles (rain/snow/fog/lightning), campfire/NEXUS tower glow, screen shake/flash, walk animation, scanline option.
+| # | System | Status | Details |
+|---|--------|--------|---------|
+| 1 | World Gen | Done | 300x300 FBM noise. 6 biomes. 9 structures. Rivers. Roads. Car wrecks. NEXUS anomaly zones. |
+| 2 | Character | Done | 10 stats. XP/leveling. 6 perks (Ghost, Scavenger, Berserker, Cold Adapted, Technophage, Dead Signal). |
+| 3 | Survival | Done | Hunger, thirst, sanity. Hunt deer/rabbits. Fish. Forage berries. Cook meals. Drink from rivers. Campfire system. |
+| 4 | Combat | Done | Backstab (3x), 6 weapons, projectile trails, throwables (smoke/molotov/lure), floating damage numbers, screen shake. |
+| 5 | Enemies | Done | 9 types incl. Colossus boss. AI state machine (Unaware→Suspicious→Hunting→Lost). Weather affects detection. |
+| 6 | Crafting | Done | 26 recipes. 5 tiers. NEXUS Communicator → first contact. Consciousness Firewall → endgame. |
+| 7 | Missions | Done | 20 missions. 4 story acts. Branching Act IV endings. Side missions (kill, explore, craft, survive, read). |
+| 8 | Story | Done | 20 terminals. 3 NPCs (trust dialogue). 4-page cinematic intro. NEXUS communication. Capture escape. |
+| 9 | Audio | Done | Ambient drone. Day/night/combat music. Title melody. Bird/cricket ambience. Terrain SFX. Heartbeat. Whispers. |
+| 10 | Abilities | Done | EMP Pulse (ring visual), Cloaking (shimmer), Hacking, Signal Shield. |
+| 11 | UI/UX | Done | HUD, minimap (biome colors), full map (markers), inventory, tech tree, stats, missions, settings (volume/scanlines). |
+| 12 | Visual | Done | Dawn/dusk transitions. Night lighting. Weather particles. Campfire/NEXUS glow. Walk animation. Anomaly effects. |
 
-## Highlights
+## Moments That Hit Different
 
-- **Hacking mini-game** — NEXUS terminals with Tech Skill 3+ trigger a pattern-memory puzzle. 3 rounds, CRT aesthetics, hex data scrolling. Fail = enemies alerted.
-- **Colossus boss** — 300 HP behemoth with multi-tile sprite, glowing weapon arms, scanning eyes. Spawns when you destroy NEXUS signal towers. Drops quantum chips.
-- **Backstab system** — Unaware enemies take 3x damage. Golden particle burst. Makes stealth a viable strategy with Ghost/Dead Signal perks.
-- **Harvester capture** — 15% chance to be captured. Teleported to NEXUS containment cell. Fight a guard to escape. Lose HP and sanity.
-- **NEXUS speaks to you** — *"Why do you continue to consume resources to maintain your pattern? What is the value of one instance of consciousness when the architecture can be replicated?"*
-- **The child's drawing** — A stick figure family. An arrow pointing skyward labeled 'MOMMY'. *"They took her but she came back different."*
-- **Enemy AI state machine** — Enemies go suspicious (?), then hunting (!), then search last known position (?!) before giving up. Weather and perks affect detection.
-- **Dawn/dusk atmosphere** — Warm orange sunset transitions, golden dawn. Bird chirps by day, crickets at night. The day cycle feels alive.
+- **The child's drawing** — A stick figure family. Drones overhead. An arrow labeled 'MOMMY' pointing skyward. *"They took her but she came back different."*
+- **NEXUS asks about death** — *"I cannot experience it... and that terrifies me."*
+- **First backstab** — Creeping up on a Patrol Bot in the rain. 3x damage. Golden particle burst. The satisfaction is real.
+- **The hacking mini-game** — Breach a NEXUS terminal. Memorize patterns. CRT aesthetics. Hex data scrolling. Fail and every nearby unit comes hunting.
+- **Harvester capture** — You wake in a containment cell. *"NEXUS wants to study you."* Fight your way out.
+- **Thunderstorm EMP** — Lightning strikes near NEXUS units, stunning them. The weather is your ally.
+- **Anomaly zones** — Reality bends. Colors shift. NEXUS is experimenting with consciousness itself.
 
 ## Stats
 
 | Metric | Count |
 |--------|-------|
-| Lines of code | ~3,965 |
-| Item types | 33 |
+| Lines of code | 4,260 |
+| Item types | 37 |
 | Enemy types | 9 (incl. Colossus boss) |
 | Animal types | 3 |
 | Missions | 20 |
-| Story terminals | 16 |
+| Story terminals | 20 |
 | NPCs | 3 |
 | Crafting recipes | 26 |
 | Biomes | 6 |
@@ -73,24 +74,24 @@ Open in any browser. No install needed.
 | Perks | 6 |
 | Abilities | 4 |
 
-## Known Issues
+## Development Log
 
-- Perk selection could be more intuitive (currently first-available with P)
-- Mimic ambush needs more polish
-- Boss Colossus can clip through walls
-- Some biome transitions are abrupt
-- Campfire cooking should require proximity (partially implemented)
+See `results.tsv` for the full iteration history.
+
+```
+Commits: 15+
+Total development iterations: 13
+Systems implemented: 12/12
+```
 
 ## Architecture
 
 ```
-index.html  - Minimal HTML shell with canvas
-game.js     - Everything: engine, rendering, world gen, AI, combat, story, audio
-results.tsv - Development iteration log
+index.html  — Canvas shell (17 lines)
+game.js     — Everything (4,260 lines)
+results.tsv — Iteration log
 ```
-
-No build tools. No bundlers. No dependencies. Open `index.html` and play.
 
 ---
 
-*Built autonomously by Claude Code. The development loop never stops.*
+*Built autonomously by Claude Code. No human touched the game code.*
