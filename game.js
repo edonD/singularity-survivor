@@ -4419,6 +4419,9 @@ function drawGameOver() {
   drawText('Rating: ' + rating, CANVAS_W / 2, 255, PAL.nexusglow, 9, 'center');
   drawText('Score: ' + score, CANVAS_W / 2, 268, PAL.yellow, 8, 'center');
 
+  // Hint
+  drawText('Tip: Backstab for 3x damage. Craft traps. Build campfires for sanity.', CANVAS_W / 2, 282, PAL.darkgray, 5, 'center');
+
   const blink = Math.sin(frameCount * 0.06) > 0;
   if (blink) drawText('[ PRESS ENTER TO TRY AGAIN ]', CANVAS_W / 2, 295, PAL.red, 9, 'center');
 
