@@ -2527,6 +2527,21 @@ function updatePlayer() {
           showDialogue(dialogue.text);
           if (n.trust < n.dialogues.length - 1) n.trust++;
           player.sanity = Math.min(player.maxSanity, player.sanity + 10);
+          // NPCs give gifts at max trust
+          if (n.trust >= n.dialogues.length - 1 && !n.giftGiven) {
+            n.giftGiven = true;
+            const gifts = {
+              'soldier': 'emp_grenade',
+              'hermit': 'herbal_tea',
+              'engineer': 'chip',
+              'child': 'pre_collapse_photo',
+              'prepper': 'military_ration'
+            };
+            const gift = gifts[n.id];
+            if (gift && addItem(gift)) {
+              addMessage(n.name + ' gave you ' + ITEMS[gift].name + '!', PAL.yellow);
+            }
+          }
         }
       }
     }
