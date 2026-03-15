@@ -2351,9 +2351,11 @@ function updatePlayer() {
       for (const t of terminals) {
         if (Math.abs(t.x - player.x) <= 1 && Math.abs(t.y - player.y) <= 1 && !t.read) {
           // NEXUS terminals can trigger hacking mini-game
-          if (t.text.includes('NEXUS') && player.techSkill >= 3 && !t.text.includes('CABIN')) {
+          if (t.text.includes('NEXUS') && player.techSkill >= 3 && !t.text.includes('CABIN') && !t.text.includes('SUPPLY')) {
             t.read = true;
-            startHacking('chip'); // Reward with chip
+            const hackRewards = ['chip', 'battery', 'nexus_core', 'nexus_fragment', 'quantum_chip'];
+            const reward = hackRewards[Math.floor(Math.random() * hackRewards.length)];
+            startHacking(reward);
             addMessage('Attempting to breach NEXUS terminal...', PAL.nexus);
           } else {
             showDialogue(t.text);
