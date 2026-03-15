@@ -692,6 +692,40 @@ function generateMap() {
   buildRoad(220, 80, 250, 140);
   buildRoad(100, 200, 60, 240);
 
+  // Hidden supply caches (in corners of map)
+  const cacheLocations = [
+    {x: 15, y: 15}, {x: MAP_W - 15, y: 15}, {x: 15, y: MAP_H - 15}, {x: MAP_W - 15, y: MAP_H - 15},
+    {x: MAP_W / 2, y: 15}, {x: MAP_W / 2, y: MAP_H - 15}
+  ];
+  cacheLocations.forEach((loc, idx) => {
+    if (!SOLID.has(map[loc.y][loc.x])) {
+      const cacheLoot = [
+        ['nexus_core', 'chip', 'battery', 'medkit'],
+        ['military_ration', 'kevlar', 'wire', 'scrap'],
+        ['emp_grenade', 'stim', 'bandage', 'food'],
+        ['nexus_fragment', 'quantum_chip', 'chip', 'battery'],
+        ['plasma_blade', 'nexus_core', 'nexus_core'],
+        ['nexus_armor', 'medkit', 'stim'],
+      ][idx] || ['food', 'water_bottle'];
+      cacheLoot.forEach(item => {
+        items_on_map.push({ x: loc.x + Math.floor(Math.random() * 3) - 1, y: loc.y, item });
+      });
+      terminals.push({
+        x: loc.x, y: loc.y - 1, read: false,
+        text: "=== SUPPLY CACHE ===\n\n" +
+          "Someone left these supplies here.\n" +
+          "The container is military grade.\n\n" +
+          "A note reads:\n" +
+          "'For whoever comes after us.\n" +
+          "We couldn't make it further.\n" +
+          "Use these well.\n" +
+          "Don't let them take you alive.'\n\n" +
+          "The note is unsigned."
+      });
+      if (loc.y - 1 > 0) map[loc.y - 1][loc.x] = T.TERMINAL;
+    }
+  });
+
   // Scattered environmental storytelling
   // Abandoned cars on roads
   const roadTiles = [];
@@ -3636,8 +3670,9 @@ function drawTitle() {
   drawText('NEW GAME - Enter', CANVAS_W / 2, 268, PAL.white, 8, 'center');
   drawText('LOAD GAME - L', CANVAS_W / 2, 282, PAL.gray, 8, 'center');
 
-  drawText('WASD: Move | Space: Attack | F: Talk', CANVAS_W / 2, 305, PAL.darkgray, 7, 'center');
-  drawText('I: Inventory | T: Tech | C: Stats | M: Missions | Tab: Map', CANVAS_W / 2, 317, PAL.darkgray, 7, 'center');
+  drawText('WASD: Move | Space: Attack | F: Interact', CANVAS_W / 2, 305, PAL.darkgray, 7, 'center');
+  drawText('I: Inv | T: Craft | C: Stats | M: Missions | Tab: Map', CANVAS_W / 2, 317, PAL.darkgray, 7, 'center');
+  drawText('v0.9.0 — Built by Claude Code', CANVAS_W / 2, CANVAS_H - 6, '#1a1a2a', 6, 'center');
 
   // Scanline overlay
   ctx.globalAlpha = 0.03;
