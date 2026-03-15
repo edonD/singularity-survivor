@@ -389,6 +389,7 @@ const ENEMY_TYPES = {
   watcher: { name: 'Watcher', hp: 30, speed: 0, damage: 0, xp: 25, detectRange: 14, color: PAL.red, behavior: 'stationary', alerts: true },
   mimic: { name: 'Mimic', hp: 35, speed: 1.5, damage: 12, xp: 45, detectRange: 3, color: PAL.yellow, behavior: 'ambush' },
   swarm: { name: 'Nanoswarm', hp: 50, speed: 1.5, damage: 8, xp: 55, detectRange: 5, color: PAL.nexusglow, behavior: 'chase' },
+  colossus: { name: 'COLOSSUS', hp: 300, speed: 0.5, damage: 30, xp: 500, detectRange: 12, color: '#ff4444', behavior: 'boss', boss: true },
 };
 
 // --- MAP GENERATION ---
@@ -1636,7 +1637,6 @@ function drawEnemy(e, sx, sy) {
       break;
 
     case 'swarm':
-      // Cloud of nanobots
       for (let si = 0; si < 8; si++) {
         const sx2 = x + 2 + Math.sin(frameCount * 0.15 + si * 0.8) * 5;
         const sy2 = y + 2 + Math.cos(frameCount * 0.12 + si * 0.9) * 5;
@@ -1644,6 +1644,39 @@ function drawEnemy(e, sx, sy) {
         drawRect(sx2, sy2, 2 + Math.random() * 2, 2, PAL.nexusglow);
       }
       ctx.globalAlpha = 1;
+      break;
+
+    case 'colossus':
+      // Massive boss - takes up visual space larger than one tile
+      // Body
+      drawRect(x - 8, y - 8, 32, 32, '#331111');
+      drawRect(x - 4, y - 4, 24, 28, PAL.darkgray);
+      drawRect(x - 2, y - 2, 20, 24, PAL.metal);
+      // Head
+      drawRect(x + 2, y - 12, 12, 12, '#551111');
+      drawRect(x + 4, y - 10, 8, 8, PAL.darkgray);
+      // Eyes - row of red lights
+      for (let ei = 0; ei < 4; ei++) {
+        drawRect(x + 4 + ei * 2, y - 8, 1, 1, frameCount % 30 < 15 ? PAL.red : '#ff6666');
+      }
+      // Arms
+      drawRect(x - 12, y - 2, 10, 6, PAL.metal);
+      drawRect(x + 18, y - 2, 10, 6, PAL.metal);
+      // Weapon arm glow
+      const bossGlow = Math.sin(frameCount * 0.1) * 0.3 + 0.5;
+      ctx.globalAlpha = bossGlow;
+      drawRect(x - 14, y, 6, 2, PAL.red);
+      drawRect(x + 24, y, 6, 2, PAL.red);
+      ctx.globalAlpha = 1;
+      // Legs
+      drawRect(x, y + 20, 6, 8, PAL.darkgray);
+      drawRect(x + 10, y + 20, 6, 8, PAL.darkgray);
+      // Health bar (larger)
+      if (e.hp < e.maxHp) {
+        drawRect(x - 8, y - 18, 32, 4, '#440000');
+        drawRect(x - 8, y - 18, Math.floor(32 * e.hp / e.maxHp), 4, PAL.red);
+        drawText('COLOSSUS', x + 8, y - 22, PAL.red, 6, 'center');
+      }
       break;
   }
 
@@ -1874,6 +1907,15 @@ function playerAttack() {
       addMessage('Signal Tower destroyed!', PAL.yellow);
       sfx_explosion();
       spawnParticles(tx, ty, PAL.red, 15);
+      // Spawn Colossus nearby!
+      const colX = tx + 5 + Math.floor(Math.random() * 5);
+      const colY = ty + 5 + Math.floor(Math.random() * 5);
+      if (colX < MAP_W && colY < MAP_H && !SOLID.has(map[colY][colX])) {
+        enemies.push(createEnemy('colossus', colX, colY));
+        addMessage('WARNING: COLOSSUS DEPLOYED!', PAL.red);
+        screenShake = 15;
+        sfx_emp();
+      }
       // Mission check
       missions.forEach(m => {
         if (m.status === 'active' && m.id === 'destroy_tower') {
@@ -2070,6 +2112,27 @@ function updatePlayer() {
   // Sanity effects
   if (player.sanity < 30 && frameCount % 600 === 0) {
     addMessage(player.sanity < 15 ? '...something is watching...' : 'You feel uneasy...', PAL.purple);
+  }
+
+  // Fishing at water tiles
+  if (justPressed('f') || justPressed('F')) {
+    const dirs3 = [[0,1],[0,-1],[-1,0],[1,0]];
+    for (const dd of dirs3) {
+      const wx = player.x + dd[0], wy = player.y + dd[1];
+      if (wx >= 0 && wx < MAP_W && wy >= 0 && wy < MAP_H &&
+          (map[wy][wx] === T.WATER || map[wy][wx] === T.DEEP_WATER)) {
+        if (Math.random() < 0.35) {
+          if (addItem('raw_meat')) {
+            addMessage('Caught a fish!', PAL.lightblue);
+            sfx_pickup();
+            addXP(5);
+          }
+        } else {
+          addMessage('Nothing biting...', PAL.gray);
+        }
+        break;
+      }
+    }
   }
 
   // Campfire proximity - warmth and sanity
@@ -3307,23 +3370,64 @@ function drawGameOver() {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   // Static effect
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 300; i++) {
     const sx = Math.random() * CANVAS_W;
     const sy = Math.random() * CANVAS_H;
     ctx.fillStyle = 'rgba(255,255,255,' + Math.random() * 0.05 + ')';
     ctx.fillRect(sx, sy, 2, 1);
   }
 
-  drawText('SIGNAL LOST', CANVAS_W / 2, 80, PAL.red, 18, 'center');
-  drawText('NEXUS has found you.', CANVAS_W / 2, 120, PAL.gray, 9, 'center');
+  // Scanlines
+  ctx.globalAlpha = 0.05;
+  for (let sy = 0; sy < CANVAS_H; sy += 2) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, sy, CANVAS_W, 1);
+  }
+  ctx.globalAlpha = 1;
 
-  drawText('Days Survived: ' + player.daysSurvived, CANVAS_W / 2, 160, PAL.white, 9, 'center');
-  drawText('Level: ' + player.level, CANVAS_W / 2, 178, PAL.white, 9, 'center');
-  drawText('Enemies Destroyed: ' + player.kills, CANVAS_W / 2, 196, PAL.white, 9, 'center');
-  drawText('Missions Complete: ' + completedMissions.length + '/' + missions.length, CANVAS_W / 2, 214, PAL.white, 9, 'center');
+  // Glitch title
+  if (frameCount % 60 < 3) {
+    drawText('SIGNAL LOST', CANVAS_W / 2 + Math.random() * 4, 78, PAL.cyan, 18, 'center');
+  }
+  drawText('SIGNAL LOST', CANVAS_W / 2, 80, PAL.red, 18, 'center');
+
+  // Flavor text based on how you died
+  const flavorTexts = [
+    'NEXUS has found you.',
+    'Your pattern has been archived.',
+    'Subject terminated. Data collected.',
+    'The experiment continues without you.',
+    'Your consciousness will be studied.'
+  ];
+  drawText(flavorTexts[player.kills % flavorTexts.length], CANVAS_W / 2, 110, PAL.gray, 8, 'center');
+
+  // Stats
+  const terminalsRead = terminals ? terminals.filter(t => t.read).length : 0;
+  drawText('--- FINAL REPORT ---', CANVAS_W / 2, 135, PAL.nexus, 8, 'center');
+  drawText('Days Survived: ' + player.daysSurvived, CANVAS_W / 2, 155, PAL.white, 9, 'center');
+  drawText('Level: ' + player.level, CANVAS_W / 2, 170, PAL.white, 9, 'center');
+  drawText('Enemies Destroyed: ' + player.kills, CANVAS_W / 2, 185, PAL.white, 9, 'center');
+  drawText('Missions Complete: ' + completedMissions.length + '/' + missions.length, CANVAS_W / 2, 200, PAL.white, 9, 'center');
+  drawText('Terminals Read: ' + terminalsRead + '/' + (terminals ? terminals.length : 0), CANVAS_W / 2, 215, PAL.white, 9, 'center');
+  drawText('Perks: ' + player.perks.length, CANVAS_W / 2, 230, PAL.white, 9, 'center');
+
+  // Rating
+  const score = player.daysSurvived * 10 + player.kills * 5 + completedMissions.length * 20 + terminalsRead * 10;
+  let rating = 'Moth to the Flame';
+  if (score > 50) rating = 'Brief Candle';
+  if (score > 100) rating = 'Survivor';
+  if (score > 200) rating = 'Resistance Fighter';
+  if (score > 400) rating = 'Ghost in the Machine';
+  if (score > 600) rating = 'Last Human Standing';
+  drawText('Rating: ' + rating, CANVAS_W / 2, 255, PAL.nexusglow, 9, 'center');
+  drawText('Score: ' + score, CANVAS_W / 2, 268, PAL.yellow, 8, 'center');
 
   const blink = Math.sin(frameCount * 0.06) > 0;
-  if (blink) drawText('[ PRESS ENTER TO TRY AGAIN ]', CANVAS_W / 2, 260, PAL.red, 9, 'center');
+  if (blink) drawText('[ PRESS ENTER TO TRY AGAIN ]', CANVAS_W / 2, 295, PAL.red, 9, 'center');
+
+  // NEXUS quote at bottom
+  drawText('"Your resistance was... noted."', CANVAS_W / 2, 320, PAL.nexus, 7, 'center');
+  drawText('- NEXUS', CANVAS_W / 2, 332, PAL.darkgray, 6, 'center');
 }
 
 // --- SAVE / LOAD ---
