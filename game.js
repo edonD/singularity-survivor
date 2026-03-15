@@ -2573,6 +2573,14 @@ function updatePlayer() {
       if (dayCount > 3) {
         addMessage('NEXUS is increasing its presence...', PAL.red);
       }
+      // NEXUS adapts: if player kills many of one type, spawn fewer of that and more of others
+      if (player.kills > 10) {
+        const killCounts = {};
+        enemies.forEach(e => { if (!e.alive) killCounts[e.type] = (killCounts[e.type] || 0) + 1; });
+        // Spawn types the player hasn't been killing as much
+        if (killCounts['scout_drone'] > 5) types.push('mind_probe', 'swarm');
+        if (killCounts['patrol_bot'] > 3) types.push('mimic', 'harvester');
+      }
     }
   }
 
