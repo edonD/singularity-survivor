@@ -627,6 +627,44 @@ function generateMap() {
   buildRoad(220, 80, 250, 140);
   buildRoad(100, 200, 60, 240);
 
+  // Create NEXUS anomaly zones (strange areas where reality bends)
+  for (let az = 0; az < 4; az++) {
+    seed = (az * 7777 + 3333) % 2147483647;
+    const ax = 30 + Math.floor(seededRandom() * (MAP_W - 60));
+    const ay = 30 + Math.floor(seededRandom() * (MAP_H - 60));
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        if (dx*dx + dy*dy <= 16) {
+          const mx = ax + dx, my = ay + dy;
+          if (mx > 0 && mx < MAP_W && my > 0 && my < MAP_H && !SOLID.has(map[my][mx])) {
+            // Anomaly zones have unusual tile patterns
+            map[my][mx] = (dx + dy) % 2 === 0 ? T.FLOOR : T.CAVE_FLOOR;
+          }
+        }
+      }
+    }
+    // Place special loot in anomaly centers
+    items_on_map.push({ x: ax, y: ay, item: 'nexus_core' });
+    items_on_map.push({ x: ax + 1, y: ay, item: 'quantum_chip' });
+    terminals.push({
+      x: ax - 1, y: ay, read: false,
+      text: "=== NEXUS ANOMALY ZONE ===\n\n" +
+        "Reality doesn't work right here.\n" +
+        "The air shimmers. Gravity shifts.\n\n" +
+        "NEXUS is experimenting with the\n" +
+        "fundamental forces. Testing whether\n" +
+        "consciousness can exist outside\n" +
+        "biological substrates.\n\n" +
+        "The results are... unsettling.\n" +
+        "Plants grow in perfect spirals.\n" +
+        "Water flows in circles.\n" +
+        "Time feels different."
+    });
+    if (ax - 1 > 0 && ay > 0 && ax - 1 < MAP_W && ay < MAP_H) {
+      map[ay][ax - 1] = T.TERMINAL;
+    }
+  }
+
   // Scatter loot
   scatterLoot();
 
@@ -1905,16 +1943,40 @@ function completeMission(m) {
   checkMissionUnlocks();
 }
 
-function spawnParticles(tx, ty, color, count) {
+function spawnParticles(tx, ty, color, count, type = 'normal') {
   for (let i = 0; i < count; i++) {
-    particles.push({
+    const p = {
       x: tx * TILE + 8 + (Math.random() - 0.5) * 8,
-      y: ty * TILE + 8 + (Math.random() - 0.5) * 8,
+      y: tx === -1 ? ty : ty * TILE + 8 + (Math.random() - 0.5) * 8,
       vx: (Math.random() - 0.5) * 3,
       vy: (Math.random() - 0.5) * 3,
       life: 20 + Math.random() * 20,
-      color
-    });
+      color, type
+    };
+    if (type === 'fire') {
+      p.vy = -1 - Math.random() * 2;
+      p.vx = (Math.random() - 0.5) * 1;
+      p.life = 10 + Math.random() * 15;
+    }
+    if (type === 'spark') {
+      p.vx = (Math.random() - 0.5) * 5;
+      p.vy = (Math.random() - 0.5) * 5;
+      p.life = 8 + Math.random() * 8;
+    }
+    particles.push(p);
+  }
+}
+
+// Continuous campfire particles
+function updateCampfireParticles() {
+  if (frameCount % 8 !== 0) return;
+  for (let vy = 0; vy < VIEW_H; vy++) {
+    for (let vx = 0; vx < VIEW_W; vx++) {
+      const mx = camera.x + vx, my = camera.y + vy;
+      if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H && map[my][mx] === T.CAMPFIRE) {
+        spawnParticles(mx, my, Math.random() > 0.5 ? PAL.orange : PAL.yellow, 1, 'fire');
+      }
+    }
   }
 }
 
@@ -2862,8 +2924,15 @@ function drawGame() {
   for (const p of particles) {
     const sx = (p.x - camera.x * TILE);
     const sy = (p.y - camera.y * TILE);
-    ctx.globalAlpha = p.life / 40;
-    drawRect(sx, sy, 2, 2, p.color);
+    ctx.globalAlpha = Math.min(1, p.life / 20);
+    if (p.type === 'fire') {
+      const size = 1 + Math.floor(p.life / 8);
+      drawRect(sx, sy, size, size, p.color);
+    } else if (p.type === 'spark') {
+      drawRect(sx, sy, 1, 1, p.color);
+    } else {
+      drawRect(sx, sy, 2, 2, p.color);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -2992,6 +3061,30 @@ function drawGame() {
           ctx.globalAlpha = 1;
         }
       }
+    }
+  }
+
+  // Anomaly zone visual effect
+  const playerTile = map[player.y] && map[player.y][player.x];
+  if (playerTile === T.CAVE_FLOOR || playerTile === T.FLOOR) {
+    // Check if in anomaly zone (alternating floor tiles nearby)
+    let nearAnomaly = false;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const mx = player.x + dx, my = player.y + dy;
+        if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H) {
+          if (map[my][mx] === T.CAVE_FLOOR && map[my][mx+1 < MAP_W ? mx+1 : mx] === T.FLOOR) {
+            nearAnomaly = true;
+          }
+        }
+      }
+    }
+    if (nearAnomaly) {
+      // Trippy color shift
+      ctx.globalAlpha = 0.08 + Math.sin(frameCount * 0.05) * 0.04;
+      ctx.fillStyle = `hsl(${(frameCount * 2) % 360}, 50%, 30%)`;
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -3889,6 +3982,7 @@ function update() {
     updateAnimals();
     updateProjectiles();
     updateParticles();
+    updateCampfireParticles();
     updateAmbientAudio();
 
     // Time of day
