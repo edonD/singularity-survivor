@@ -2153,7 +2153,7 @@ function spawnParticles(tx, ty, color, count, type = 'normal') {
   }
 }
 
-// Continuous campfire particles
+// Continuous campfire and environmental particles
 function updateCampfireParticles() {
   if (frameCount % 8 !== 0) return;
   for (let vy = 0; vy < VIEW_H; vy++) {
