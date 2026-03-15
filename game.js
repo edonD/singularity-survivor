@@ -232,7 +232,7 @@ function seededRandom() {
 }
 
 // --- GAME STATE ---
-let gameState = 'title'; // title, playing, inventory, techTree, charStats, missionLog, gameover, paused, dialogue, fullmap, perkSelect
+let gameState = 'title'; // title, playing, inventory, techTree, charStats, missionLog, gameover, paused, dialogue, fullmap, perkSelect, hacking
 let frameCount = 0;
 let messages = []; // floating messages
 
@@ -2078,10 +2078,17 @@ function updatePlayer() {
       // Terminal interaction
       for (const t of terminals) {
         if (Math.abs(t.x - player.x) <= 1 && Math.abs(t.y - player.y) <= 1 && !t.read) {
-          showDialogue(t.text);
-          t.read = true;
+          // NEXUS terminals can trigger hacking mini-game
+          if (t.text.includes('NEXUS') && player.techSkill >= 3 && !t.text.includes('CABIN')) {
+            t.read = true;
+            startHacking('chip'); // Reward with chip
+            addMessage('Attempting to breach NEXUS terminal...', PAL.nexus);
+          } else {
+            showDialogue(t.text);
+            t.read = true;
+          }
           addXP(20);
-          player.sanity = Math.min(player.maxSanity, player.sanity + 5); // Knowledge restores sanity
+          player.sanity = Math.min(player.maxSanity, player.sanity + 5);
           // Read mission tracking
           missions.forEach(m => {
             if (m.status === 'active' && m.type === 'read') {
@@ -2268,17 +2275,31 @@ function updatePlayer() {
     // Auto-save
     saveGame();
 
-    // Spawn more enemies over time
+    // Spawn more enemies over time with scaling
     if (dayCount % 2 === 0) {
-      for (let i = 0; i < 3 + dayCount; i++) {
-        const ex = player.x + 20 + Math.floor(Math.random() * 30) * (Math.random() > 0.5 ? 1 : -1);
-        const ey = player.y + 20 + Math.floor(Math.random() * 30) * (Math.random() > 0.5 ? 1 : -1);
+      const spawnCount = Math.min(8, 2 + Math.floor(dayCount * 0.8));
+      for (let i = 0; i < spawnCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist2 = 25 + Math.random() * 20;
+        const ex = Math.floor(player.x + Math.cos(angle) * dist2);
+        const ey = Math.floor(player.y + Math.sin(angle) * dist2);
         if (ex > 0 && ex < MAP_W && ey > 0 && ey < MAP_H && !SOLID.has(map[ey][ex])) {
-          const types = ['scout_drone', 'scout_drone', 'patrol_bot', 'mind_probe'];
-          if (dayCount > 4) types.push('harvester');
-          if (dayCount > 6) types.push('nexus_sentinel');
-          enemies.push(createEnemy(types[Math.floor(Math.random() * types.length)], ex, ey));
+          const types = ['scout_drone', 'scout_drone', 'patrol_bot'];
+          if (dayCount > 2) types.push('mind_probe');
+          if (dayCount > 4) types.push('harvester', 'swarm');
+          if (dayCount > 7) types.push('nexus_sentinel');
+          if (dayCount > 10) types.push('nexus_sentinel', 'swarm');
+          const type = types[Math.floor(Math.random() * types.length)];
+          const enemy = createEnemy(type, ex, ey);
+          // Scale enemy HP with day count
+          const hpScale = 1 + (dayCount - 1) * 0.05;
+          enemy.hp = Math.floor(enemy.hp * hpScale);
+          enemy.maxHp = enemy.hp;
+          enemies.push(enemy);
         }
+      }
+      if (dayCount > 3) {
+        addMessage('NEXUS is increasing its presence...', PAL.red);
       }
     }
   }
@@ -2566,6 +2587,143 @@ function updateParticles() {
     p.y += p.vy;
     p.life--;
     if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// --- HACKING MINI-GAME ---
+let hackState = {
+  pattern: [],
+  input: [],
+  round: 0,
+  maxRounds: 3,
+  showTimer: 0,
+  phase: 'show', // show, input, success, fail
+  reward: null,
+};
+
+function startHacking(reward) {
+  gameState = 'hacking';
+  hackState.round = 0;
+  hackState.reward = reward;
+  hackState.phase = 'show';
+  nextHackRound();
+}
+
+function nextHackRound() {
+  hackState.round++;
+  hackState.pattern = [];
+  hackState.input = [];
+  const len = 2 + hackState.round + Math.floor(player.techSkill / 3);
+  const keys = ['1', '2', '3', '4'];
+  for (let i = 0; i < len; i++) {
+    hackState.pattern.push(keys[Math.floor(Math.random() * keys.length)]);
+  }
+  hackState.showTimer = len * 40 + 60; // Show pattern for a while
+  hackState.phase = 'show';
+}
+
+function drawHacking() {
+  ctx.fillStyle = '#000a10';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // CRT effect
+  for (let sy = 0; sy < CANVAS_H; sy += 3) {
+    ctx.fillStyle = 'rgba(0,50,40,0.05)';
+    ctx.fillRect(0, sy, CANVAS_W, 1);
+  }
+
+  drawText('=== NEXUS TERMINAL BREACH ===', CANVAS_W / 2, 20, PAL.nexus, 10, 'center');
+  drawText('Round ' + hackState.round + '/' + hackState.maxRounds, CANVAS_W / 2, 38, PAL.gray, 8, 'center');
+
+  if (hackState.phase === 'show') {
+    drawText('MEMORIZE THE SEQUENCE:', CANVAS_W / 2, 70, PAL.yellow, 9, 'center');
+    // Show pattern
+    const patternStr = hackState.pattern.join(' ');
+    const showProgress = Math.min(1, (hackState.pattern.length * 40 + 60 - hackState.showTimer) / (hackState.pattern.length * 40));
+    const shown = hackState.pattern.slice(0, Math.ceil(showProgress * hackState.pattern.length));
+    for (let i = 0; i < shown.length; i++) {
+      const bx = CANVAS_W / 2 - (shown.length * 20) / 2 + i * 20;
+      drawRect(bx, 90, 16, 20, i === shown.length - 1 ? PAL.nexusglow : PAL.nexusdark);
+      drawText(shown[i], bx + 8, 105, PAL.white, 12, 'center');
+    }
+
+    hackState.showTimer--;
+    if (hackState.showTimer <= 0) {
+      hackState.phase = 'input';
+    }
+  } else if (hackState.phase === 'input') {
+    drawText('ENTER THE SEQUENCE:', CANVAS_W / 2, 70, PAL.nexusglow, 9, 'center');
+    drawText('Press 1, 2, 3, or 4', CANVAS_W / 2, 85, PAL.gray, 7, 'center');
+
+    // Show input so far
+    for (let i = 0; i < hackState.input.length; i++) {
+      const bx = CANVAS_W / 2 - (hackState.pattern.length * 20) / 2 + i * 20;
+      const correct = hackState.input[i] === hackState.pattern[i];
+      drawRect(bx, 100, 16, 20, correct ? '#004400' : '#440000');
+      drawText(hackState.input[i], bx + 8, 115, correct ? PAL.lightgreen : PAL.red, 12, 'center');
+    }
+    // Empty slots
+    for (let i = hackState.input.length; i < hackState.pattern.length; i++) {
+      const bx = CANVAS_W / 2 - (hackState.pattern.length * 20) / 2 + i * 20;
+      drawRect(bx, 100, 16, 20, '#111122');
+      drawText('_', bx + 8, 115, PAL.darkgray, 12, 'center');
+    }
+
+    // Handle input
+    for (const k of ['1', '2', '3', '4']) {
+      if (justPressed(k)) {
+        hackState.input.push(k);
+        playSound(300 + parseInt(k) * 100, 0.05, 'square', 0.1);
+
+        if (hackState.input.length === hackState.pattern.length) {
+          // Check
+          const correct = hackState.input.every((v, i) => v === hackState.pattern[i]);
+          if (correct) {
+            if (hackState.round >= hackState.maxRounds) {
+              hackState.phase = 'success';
+            } else {
+              nextHackRound();
+            }
+          } else {
+            hackState.phase = 'fail';
+          }
+        }
+      }
+    }
+  } else if (hackState.phase === 'success') {
+    drawText('ACCESS GRANTED', CANVAS_W / 2, 100, PAL.nexusglow, 14, 'center');
+    drawText('NEXUS data extracted.', CANVAS_W / 2, 130, PAL.lightgreen, 8, 'center');
+    drawText('[Press any key]', CANVAS_W / 2, 160, PAL.gray, 8, 'center');
+    if (Object.keys(keysJustPressed).length > 0) {
+      gameState = 'playing';
+      addXP(50);
+      if (hackState.reward) addItem(hackState.reward);
+      addMessage('Hack successful! Data extracted.', PAL.nexusglow);
+    }
+  } else if (hackState.phase === 'fail') {
+    drawText('ACCESS DENIED', CANVAS_W / 2, 100, PAL.red, 14, 'center');
+    drawText('Security alert triggered.', CANVAS_W / 2, 130, PAL.lightred, 8, 'center');
+    drawText('[Press any key]', CANVAS_W / 2, 160, PAL.gray, 8, 'center');
+    if (Object.keys(keysJustPressed).length > 0) {
+      gameState = 'playing';
+      // Alert nearby enemies
+      for (const e of enemies) {
+        if (e.alive && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) < 15) {
+          e.state = 'hunting';
+          e.alertTimer = 300;
+          e.detected = true;
+        }
+      }
+      addMessage('Hack failed! NEXUS alerted!', PAL.red);
+    }
+  }
+
+  // Decorative hex data
+  for (let i = 0; i < 8; i++) {
+    const hexStr = Math.floor(Math.random() * 0xFFFFFF).toString(16).padStart(6, '0');
+    drawText('0x' + hexStr, 10, 200 + i * 14, '#0a2a1a', 6);
+    drawText('0x' + Math.floor(Math.random() * 0xFFFFFF).toString(16).padStart(6, '0'),
+      CANVAS_W - 60, 200 + i * 14, '#0a2a1a', 6);
   }
 }
 
@@ -3758,6 +3916,9 @@ function update() {
     if (justPressed('m') || justPressed('M') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
   } else if (gameState === 'fullmap') {
     if (justPressed('Tab') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
+  } else if (gameState === 'hacking') {
+    // Handled in drawHacking
+    if (justPressed('Escape')) { gameState = 'playing'; }
   } else if (gameState === 'dialogue') {
     if (Object.keys(keysJustPressed).length > 0) {
       if (dialogueQueue.length > 0) {
@@ -3786,6 +3947,7 @@ function draw() {
     case 'charStats': drawCharStats(); break;
     case 'missionLog': drawMissionLog(); break;
     case 'fullmap': drawFullMap(); break;
+    case 'hacking': drawHacking(); break;
     case 'dialogue': drawDialogue(); break;
     case 'paused': drawPaused(); break;
     case 'gameover': drawGameOver(); break;
