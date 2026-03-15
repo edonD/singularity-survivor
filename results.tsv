@@ -8,3 +8,4 @@ cf5e573	11	7	40	keep	Backstab mechanic (3x dmg), projectile trails, campfire glo
 1395769	12	7	45	keep	Colossus boss (300HP, multi-tile), fishing, enhanced game over with scoring/rating system
 363674c	12	7	50	keep	Throwable items (smoke, lure, molotov), EMP ring visual, binoculars, 26 recipes, 33 items
 c8d2711	12	7	50	keep	Enemy AI state machine (unaware/suspicious/hunting/lost), biome minimap colors
+17e805f	12	8	50	keep	Settings menu with music/SFX/ambient volume sliders, scanline toggle, game stats in pause

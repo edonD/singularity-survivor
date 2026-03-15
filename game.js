@@ -172,6 +172,18 @@ function updateAmbientAudio() {
     }
   }
 
+  // Ambient nature sounds
+  if (!isNightTime() && frameCount % 240 === 0 && Math.random() < 0.3) {
+    // Bird chirps during day
+    const birdFreq = 1200 + Math.random() * 800;
+    playSound(birdFreq, 0.08, 'sine', 0.02, 'ambient');
+    setTimeout(() => playSound(birdFreq * 1.2, 0.06, 'sine', 0.015, 'ambient'), 100);
+  }
+  if (isNightTime() && frameCount % 120 === 0 && Math.random() < 0.2) {
+    // Cricket sounds at night
+    playSound(4000 + Math.random() * 1000, 0.03, 'sine', 0.008, 'ambient');
+  }
+
   // Sanity whispers at low sanity
   if (player.sanity < 15 && frameCount % 300 === 0) {
     playSound(200 + Math.random() * 100, 0.5, 'sawtooth', 0.03);
@@ -2303,6 +2315,14 @@ function updatePlayer() {
     player.moveTimer = Math.max(player.moveTimer, 3);
   }
 
+  // Bridge/shallow water - drinking opportunity
+  if (map[player.y] && (map[player.y][player.x] === T.BRIDGE)) {
+    if (justPressed('f') || justPressed('F')) {
+      player.thirst = Math.min(100, player.thirst + 20);
+      addMessage('Drank fresh water.', PAL.lightblue);
+    }
+  }
+
   // Survive mission tracking
   missions.forEach(m => {
     if (m.status === 'active' && m.type === 'survive') {
@@ -2689,7 +2709,21 @@ function drawGame() {
     ctx.globalAlpha = 1;
   }
 
-  // Night overlay
+  // Time of day overlays (dawn, dusk, night)
+  const isDusk = timeOfDay > 0.55 && timeOfDay < NIGHT_START;
+  const isDawn = timeOfDay > 0.05 && timeOfDay < 0.2;
+
+  if (isDusk) {
+    const alpha = (timeOfDay - 0.55) / (NIGHT_START - 0.55) * 0.2;
+    ctx.fillStyle = 'rgba(180, 80, 30, ' + alpha + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+  }
+  if (isDawn) {
+    const alpha = (1 - (timeOfDay - 0.05) / 0.15) * 0.15;
+    ctx.fillStyle = 'rgba(200, 130, 80, ' + alpha + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+  }
+
   if (isNightTime()) {
     let alpha = 0;
     if (timeOfDay > NIGHT_START) alpha = Math.min(0.6, (timeOfDay - NIGHT_START) * 3);
@@ -2916,8 +2950,10 @@ function drawHUD() {
   drawRect(165, hy + 4, Math.floor(30 * player.sanity / player.maxSanity), 6, PAL.purple);
 
   // Day/time/weather
-  const timeStr = isNightTime() ? 'NIGHT' : 'DAY';
-  const timeCol = isNightTime() ? PAL.purple : PAL.yellow;
+  const isDuskHUD = timeOfDay > 0.55 && timeOfDay < NIGHT_START;
+  const isDawnHUD = timeOfDay > 0.05 && timeOfDay < 0.2;
+  const timeStr = isNightTime() ? 'NIGHT' : isDuskHUD ? 'DUSK' : isDawnHUD ? 'DAWN' : 'DAY';
+  const timeCol = isNightTime() ? PAL.purple : isDuskHUD ? PAL.orange : isDawnHUD ? '#ddaa66' : PAL.yellow;
   const weatherIcons = { clear: '', rain: ' Rain', snow: ' Snow', fog: ' Fog', thunderstorm: ' Storm' };
   drawText('Day ' + dayCount + ' ' + timeStr + (weatherIcons[weather.type] || ''), 205, hy + 10, timeCol, 7);
   drawText('Kills: ' + player.kills, 205, hy + 20, PAL.white, 7);
