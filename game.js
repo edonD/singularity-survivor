@@ -2455,10 +2455,14 @@ function updatePlayer() {
     screenFlashColor = 'rgba(200,100,0,0.3)';
   }
 
-  // Overdrive effects
+  // Overdrive effects - visual aura
   if (player.overdriveTimer > 0) {
     player.overdriveTimer--;
     if (player.moveTimer > 2) player.moveTimer = Math.floor(player.moveTimer / 2);
+    // Orange sparks when in overdrive
+    if (frameCount % 4 === 0) {
+      spawnParticles(player.x, player.y, PAL.orange, 1, 'spark');
+    }
   }
   if (player.overdriveCooldown > 0) player.overdriveCooldown--;
 
