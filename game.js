@@ -267,6 +267,9 @@ let settings = {
 // --- ANIMALS ---
 let animals = [];
 
+// --- MAP MARKERS ---
+let mapMarkers = []; // {x, y, label, color}
+
 // --- MAP ---
 let map = [];
 let explored = [];
@@ -427,6 +430,20 @@ const ITEMS = {
   },
   binoculars: { name: 'Binoculars', type: 'utility', icon: 'binos', desc: 'Extends view range by 3 tiles' },
   lockpick: { name: 'Lockpick', type: 'resource', icon: 'pick', desc: 'Opens locked doors and containers' },
+
+  // Rare/unique items
+  dr_morrow_journal: { name: "Dr. Morrow's Journal", type: 'consumable', icon: 'book', desc: 'Your own journal. Restores 25 sanity.',
+    use: p => { p.sanity = Math.min(p.maxSanity, p.sanity + 25); addMessage('Reading your own words grounds you.', PAL.purple); }
+  },
+  pre_collapse_photo: { name: 'Family Photo', type: 'consumable', icon: 'photo', desc: 'A photo from before. Restores 15 sanity.',
+    use: p => { p.sanity = Math.min(p.maxSanity, p.sanity + 15); addMessage('You remember why you fight.', PAL.purple); }
+  },
+  military_ration: { name: 'Military Ration', type: 'consumable', icon: 'food', desc: 'MRE. Restores 60 hunger + 10 HP.',
+    use: p => { p.hunger = Math.min(100, p.hunger + 60); p.hp = Math.min(p.maxHp, p.hp + 10); }
+  },
+  nexus_fragment: { name: 'NEXUS Memory Fragment', type: 'consumable', icon: 'core', desc: 'A piece of NEXUS consciousness. +50 XP.',
+    use: p => { addXP(50); addMessage('Knowledge floods your mind...', PAL.nexusglow); }
+  },
 };
 
 // --- CRAFTING RECIPES ---
@@ -1117,6 +1134,14 @@ function scatterLoot() {
       items_on_map.push({ x: lx, y: ly, item: lootTable[Math.floor(seededRandom() * lootTable.length)] });
     }
   }
+  // Rare items in specific locations
+  items_on_map.push({ x: 152, y: 151, item: 'dr_morrow_journal' }); // In cabin
+  items_on_map.push({ x: 85, y: 55, item: 'pre_collapse_photo' }); // In town
+  items_on_map.push({ x: 223, y: 79, item: 'military_ration' }); // Bunker
+  items_on_map.push({ x: 224, y: 79, item: 'military_ration' }); // Bunker
+  items_on_map.push({ x: 253, y: 139, item: 'nexus_fragment' }); // Research lab
+  items_on_map.push({ x: 232, y: 229, item: 'nexus_fragment' }); // NEXUS outpost
+
   // Extra NEXUS components near outposts
   for (let i = 0; i < 20; i++) {
     seed = (i * 9999 + 7777) % 2147483647;
@@ -3297,6 +3322,16 @@ function drawMinimap(mx, my, mw, mh) {
     }
   }
 
+  // Markers on minimap
+  for (const mk of mapMarkers) {
+    const mkx = Math.floor((mk.x - player.x) * scale + mw / 2);
+    const mky = Math.floor((mk.y - player.y) * scale + mh / 2);
+    if (mkx >= 0 && mkx < mw && mky >= 0 && mky < mh) {
+      ctx.fillStyle = mk.color;
+      ctx.fillRect(mx + mkx, my + mky, 2, 2);
+    }
+  }
+
   // Player dot
   ctx.fillStyle = PAL.white;
   ctx.fillRect(mx + Math.floor(mw / 2), my + Math.floor(mh / 2), 2, 2);
@@ -3769,7 +3804,7 @@ function drawFullMap() {
   ctx.fillStyle = '#050510';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   drawText('=== FULL MAP ===', CANVAS_W / 2, 12, PAL.nexus, 10, 'center');
-  drawText('[Tab] Close | Arrow keys to scroll', CANVAS_W / 2, 24, PAL.gray, 7, 'center');
+  drawText('[Tab] Close | Arrows scroll | [M] Place marker | [X] Clear markers', CANVAS_W / 2, 24, PAL.gray, 6, 'center');
 
   if (!window.mapScrollX) window.mapScrollX = player.x;
   if (!window.mapScrollY) window.mapScrollY = player.y;
@@ -3834,6 +3869,19 @@ function drawFullMap() {
       ctx.fillRect(mx - 1, my - 1, 3, 3);
     }
   });
+
+  // Custom markers
+  for (const mk of mapMarkers) {
+    const mkx = (mk.x - startX) * scale;
+    const mky = 30 + (mk.y - startY) * scale;
+    ctx.fillStyle = mk.color;
+    ctx.fillRect(mkx - 1, mky - 1, 3, 3);
+    // X shape
+    ctx.fillRect(mkx - 2, mky - 2, 1, 1);
+    ctx.fillRect(mkx + 2, mky + 2, 1, 1);
+    ctx.fillRect(mkx + 2, mky - 2, 1, 1);
+    ctx.fillRect(mkx - 2, mky + 2, 1, 1);
+  }
 }
 
 function drawPaused() {
@@ -3944,7 +3992,7 @@ function saveGame() {
     enemies: enemies.filter(e => e.alive),
     missions, completedMissions, storyProgress,
     timeOfDay, dayCount, frameCount,
-    seed, weather, npcs, animals: animals.filter(a => a.alive)
+    seed, weather, npcs, animals: animals.filter(a => a.alive), mapMarkers
   };
   try {
     localStorage.setItem('singularity_save', JSON.stringify(save));
@@ -3976,6 +4024,7 @@ function loadGame() {
     if (save.weather) weather = save.weather;
     if (save.npcs) npcs = save.npcs;
     if (save.animals) animals = save.animals;
+    if (save.mapMarkers) mapMarkers = save.mapMarkers;
     gameState = 'playing';
     addMessage('Game loaded!', PAL.lightgreen);
     return true;
@@ -4064,6 +4113,15 @@ function update() {
     if (justPressed('m') || justPressed('M') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
   } else if (gameState === 'fullmap') {
     if (justPressed('Tab') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
+    if (justPressed('m') || justPressed('M')) {
+      mapMarkers.push({ x: Math.floor(window.mapScrollX), y: Math.floor(window.mapScrollY), color: PAL.yellow });
+      addMessage('Marker placed.', PAL.yellow);
+      sfx_select();
+    }
+    if (justPressed('x') || justPressed('X')) {
+      mapMarkers = [];
+      addMessage('All markers cleared.', PAL.gray);
+    }
   } else if (gameState === 'hacking') {
     // Handled in drawHacking
     if (justPressed('Escape')) { gameState = 'playing'; }
