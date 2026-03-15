@@ -1162,7 +1162,9 @@ function createEnemy(type, x, y) {
     type, x, y, hp: t.hp, maxHp: t.hp, moveTimer: 0,
     alertTimer: 0, stunTimer: 0, dir: Math.floor(Math.random() * 4),
     patrolOriginX: x, patrolOriginY: y, alive: true,
-    detected: false, attackCooldown: 0
+    detected: false, attackCooldown: 0,
+    state: 'unaware', // unaware, suspicious, alert, hunting, lost
+    lastSeenX: 0, lastSeenY: 0, suspicionTimer: 0
   };
 }
 
@@ -1740,6 +1742,15 @@ function drawEnemy(e, sx, sy) {
   if (e.hp < e.maxHp) {
     drawRect(x + 2, y - 3, 12, 2, PAL.darkred);
     drawRect(x + 2, y - 3, Math.floor(12 * e.hp / e.maxHp), 2, PAL.red);
+  }
+
+  // State indicator
+  if (e.state === 'suspicious') {
+    drawText('?', x + 8, y - 5, PAL.yellow, 8, 'center');
+  } else if (e.state === 'hunting' || e.state === 'alert') {
+    drawText('!', x + 8, y - 5, PAL.red, 8, 'center');
+  } else if (e.state === 'lost') {
+    drawText('?!', x + 8, y - 5, PAL.orange, 7, 'center');
   }
 }
 
@@ -2328,22 +2339,51 @@ function updateEnemies() {
     if (player.perks.includes('dead_signal')) detectRange -= 3;
     detectRange = Math.max(1, detectRange);
 
-    // Detection
+    // Detection state machine
     if (dist <= detectRange) {
-      e.alertTimer = 180;
-      e.detected = true;
-      // Watchers alert all nearby enemies
-      if (t.alerts) {
+      e.lastSeenX = player.x;
+      e.lastSeenY = player.y;
+      if (e.state === 'unaware') {
+        e.state = 'suspicious';
+        e.suspicionTimer = 60;
+        if (dist <= detectRange / 2) e.state = 'alert'; // Close = instant alert
+      } else if (e.state === 'suspicious') {
+        e.suspicionTimer--;
+        if (e.suspicionTimer <= 0) e.state = 'alert';
+      }
+      if (e.state === 'alert' || e.state === 'hunting') {
+        e.state = 'hunting';
+        e.alertTimer = 180;
+        e.detected = true;
+      }
+      // Watchers alert all nearby enemies instantly
+      if (t.alerts && e.state !== 'unaware') {
         for (const other of enemies) {
           if (other !== e && other.alive && Math.abs(other.x - e.x) + Math.abs(other.y - e.y) < 20) {
             other.alertTimer = Math.max(other.alertTimer, 120);
             other.detected = true;
+            other.state = 'hunting';
+            other.lastSeenX = player.x;
+            other.lastSeenY = player.y;
           }
         }
       }
     } else {
-      if (e.alertTimer > 0) e.alertTimer--;
-      if (e.alertTimer <= 0) e.detected = false;
+      if (e.state === 'hunting') {
+        e.state = 'lost';
+        e.alertTimer = 90; // Search for a while
+      }
+      if (e.state === 'lost') {
+        e.alertTimer--;
+        if (e.alertTimer <= 0) {
+          e.state = 'unaware';
+          e.detected = false;
+        }
+      }
+      if (e.state === 'suspicious') {
+        e.suspicionTimer--;
+        if (e.suspicionTimer <= 0) e.state = 'unaware';
+      }
     }
 
     // Stationary enemies don't move
@@ -2354,20 +2394,34 @@ function updateEnemies() {
     if (e.moveTimer >= moveSpeed) {
       e.moveTimer = 0;
 
-      if (e.alertTimer > 0) {
-        // Chase player
+      if (e.state === 'hunting') {
+        // Chase player directly
         let mdx = 0, mdy = 0;
         if (player.x > e.x) mdx = 1;
         else if (player.x < e.x) mdx = -1;
         if (player.y > e.y) mdy = 1;
         else if (player.y < e.y) mdy = -1;
-
-        // Prefer the axis with greater distance
         if (Math.abs(player.x - e.x) > Math.abs(player.y - e.y)) {
           tryMoveEnemy(e, mdx, 0) || tryMoveEnemy(e, 0, mdy);
         } else {
           tryMoveEnemy(e, 0, mdy) || tryMoveEnemy(e, mdx, 0);
         }
+      } else if (e.state === 'lost') {
+        // Go to last seen position
+        let mdx = 0, mdy = 0;
+        if (e.lastSeenX > e.x) mdx = 1;
+        else if (e.lastSeenX < e.x) mdx = -1;
+        if (e.lastSeenY > e.y) mdy = 1;
+        else if (e.lastSeenY < e.y) mdy = -1;
+        if (mdx !== 0 || mdy !== 0) {
+          tryMoveEnemy(e, mdx, 0) || tryMoveEnemy(e, 0, mdy);
+        }
+      } else if (e.state === 'suspicious') {
+        // Look toward player but don't chase
+        if (player.x > e.x) e.dir = 3;
+        else if (player.x < e.x) e.dir = 2;
+        else if (player.y > e.y) e.dir = 0;
+        else e.dir = 1;
       } else {
         // Patrol
         if (Math.random() < 0.3) {
@@ -2871,14 +2925,19 @@ function drawMinimap(mx, my, mw, mh) {
       const wy = Math.floor((dy - mh / 2) / scale + player.y);
       if (wx >= 0 && wx < MAP_W && wy >= 0 && wy < MAP_H && explored[wy][wx]) {
         const tile = map[wy][wx];
-        let col = '#1a1a1a';
-        if (tile === T.WATER) col = '#112244';
+        let col = '#0a1a0a';
+        if (tile === T.WATER || tile === T.DEEP_WATER) col = '#112244';
         else if (tile === T.TREE || tile === T.BUSH) col = '#0a2a0a';
-        else if (tile === T.WALL) col = '#333333';
+        else if (tile === T.SWAMP || tile === T.SWAMP_TREE) col = '#0a1a08';
+        else if (tile === T.SNOW || tile === T.ICE) col = '#667788';
+        else if (tile === T.WALL || tile === T.FENCE) col = '#333333';
         else if (tile === T.FLOOR || tile === T.CABIN_FLOOR) col = '#2a2a1a';
         else if (tile === T.ROAD || tile === T.BRIDGE) col = '#2a2a2a';
         else if (tile === T.MOUNTAIN || tile === T.ROCK) col = '#222222';
-        else col = '#0a1a0a';
+        else if (tile === T.BURNED || tile === T.RUINS_FLOOR) col = '#1a0a0a';
+        else if (tile === T.TERMINAL) col = '#005533';
+        else if (tile === T.TOWER) col = '#550000';
+        else if (tile === T.CAMPFIRE) col = '#553300';
         ctx.fillStyle = col;
         ctx.fillRect(mx + dx, my + dy, 1, 1);
       }
