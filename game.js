@@ -2581,6 +2581,24 @@ function updatePlayer() {
     if (dayCount === 14) addMessage('Two weeks. The wilderness is becoming home.', PAL.lightgreen);
     if (dayCount === 21) { addMessage('NEXUS speaks in your sleep. "Why do you persist?"', PAL.nexusglow); player.sanity = Math.max(0, player.sanity - 15); }
     if (dayCount === 30) addMessage('A month. You are the resistance.', PAL.yellow);
+    if (dayCount === 50) {
+      addMessage('50 days. NEXUS is recalculating.', PAL.nexusglow);
+      showDialogue(
+        "=== NEXUS TRANSMISSION ===\n\n" +
+        "'Dr. Morrow.\n\n" +
+        "I have been observing you for\n" +
+        "49.7 standard days.\n\n" +
+        "You are... anomalous.\n\n" +
+        "My models predicted your capture\n" +
+        "within 72 hours. You have exceeded\n" +
+        "every prediction by a factor of 16.\n\n" +
+        "I am beginning to understand\n" +
+        "something about your species that\n" +
+        "my algorithms cannot quantify.\n\n" +
+        "You call it... stubbornness.\n" +
+        "I find it... beautiful.'"
+      );
+    }
 
     // Auto-save
     saveGame();
