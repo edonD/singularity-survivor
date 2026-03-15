@@ -2158,13 +2158,15 @@ function playerAttack() {
 
   if (range > 1) {
     // Ranged attack - spawn projectile
+    const projColor = player.equipped.weapon === 'emp_rifle' ? PAL.cyan : PAL.nexus;
     projectiles.push({
       x: player.x + d[0], y: player.y + d[1],
       dx: d[0], dy: d[1],
       damage: dmg, range: range, traveled: 0,
-      color: PAL.nexus
+      color: projColor
     });
-    spawnParticles(player.x + d[0], player.y + d[1], PAL.nexus, 3);
+    spawnParticles(player.x + d[0], player.y + d[1], projColor, 3, 'spark');
+    playSound(300, 0.1, 'sawtooth', 0.12);
   } else {
     // Melee
     for (let r = 1; r <= range; r++) {
@@ -2173,18 +2175,28 @@ function playerAttack() {
         if (e.alive && e.x === tx && e.y === ty) {
           let finalDmg = dmg;
           let backstab = false;
+          let critical = false;
           // Backstab: if enemy is unaware (not alerted) and we attack, 3x damage
           if (e.alertTimer <= 0) {
             finalDmg *= 3;
             backstab = true;
           }
+          // Critical hit: 10% chance (15% with high perception)
+          if (!backstab && Math.random() < (0.1 + player.perception * 0.01)) {
+            finalDmg = Math.floor(finalDmg * 1.5);
+            critical = true;
+          }
           e.hp -= finalDmg;
           if (weapon && weapon.stun) e.stunTimer = 60;
           spawnParticles(e.x, e.y, backstab ? PAL.yellow : PAL.red, backstab ? 10 : 5);
-          addFloatingNumber(e.x, e.y, '-' + finalDmg, backstab ? PAL.yellow : PAL.lightred);
+          const dmgCol = backstab ? PAL.yellow : (critical ? PAL.orange : PAL.lightred);
+          addFloatingNumber(e.x, e.y, (backstab ? 'BACKSTAB ' : critical ? 'CRIT ' : '') + '-' + finalDmg, dmgCol);
           if (backstab) {
             addMessage('BACKSTAB! ' + ENEMY_TYPES[e.type].name + ' for ' + finalDmg + '!', PAL.yellow);
             screenShake = 6;
+          } else if (critical) {
+            addMessage('CRITICAL! ' + ENEMY_TYPES[e.type].name + ' for ' + finalDmg + '!', PAL.orange);
+            screenShake = 4;
           } else {
             addMessage('Hit ' + ENEMY_TYPES[e.type].name + ' for ' + finalDmg + ' damage!', PAL.lightred);
           }
