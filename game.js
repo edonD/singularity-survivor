@@ -4,10 +4,10 @@
 
 // --- CONSTANTS ---
 const TILE = 16;
-const MAP_W = 200, MAP_H = 200;
+const MAP_W = 300, MAP_H = 300;
 const VIEW_W = 25, VIEW_H = 19;
 const CANVAS_W = VIEW_W * TILE, CANVAS_H = VIEW_H * TILE + 48; // +48 for HUD
-const DAY_LENGTH = 3600; // frames per full day cycle (60s at 60fps)
+const DAY_LENGTH = 36000; // frames per full day cycle (~10 min at 60fps)
 const NIGHT_START = 0.65, NIGHT_END = 0.15;
 
 // SNES-style palette
@@ -27,10 +27,12 @@ const PAL = {
 const T = {
   GRASS: 0, TREE: 1, WATER: 2, ROCK: 3, ROAD: 4, FLOOR: 5, WALL: 6, DOOR: 7,
   CABIN_FLOOR: 8, SAND: 9, MOUNTAIN: 10, BUSH: 11, LOOT: 12, TERMINAL: 13,
-  TOWER: 14, BRIDGE: 15
+  TOWER: 14, BRIDGE: 15, SNOW: 16, ICE: 17, SWAMP: 18, SWAMP_TREE: 19,
+  CAVE_FLOOR: 20, CAVE_WALL: 21, BURNED: 22, RUINS_FLOOR: 23, DEEP_WATER: 24,
+  CAMPFIRE: 25, FENCE: 26
 };
 
-const SOLID = new Set([T.TREE, T.WATER, T.ROCK, T.WALL, T.MOUNTAIN, T.TOWER]);
+const SOLID = new Set([T.TREE, T.WATER, T.ROCK, T.WALL, T.MOUNTAIN, T.TOWER, T.CAVE_WALL, T.DEEP_WATER, T.FENCE, T.SWAMP_TREE]);
 
 // --- CANVAS SETUP ---
 const canvas = document.getElementById('gc');
@@ -112,6 +114,19 @@ let gameState = 'title'; // title, playing, inventory, techTree, charStats, miss
 let frameCount = 0;
 let messages = []; // floating messages
 
+// --- WEATHER ---
+let weather = {
+  type: 'clear', // clear, rain, snow, fog, thunderstorm
+  intensity: 0, // 0-1
+  timer: 0,
+  lightning: 0, // flash timer
+  raindrops: [], // visual particles
+  windDir: 0,
+};
+
+// --- TEMPERATURE ---
+let temperature = 20; // celsius, affects player
+
 // --- MAP ---
 let map = [];
 let explored = [];
@@ -130,9 +145,13 @@ let player = {
   hp: 100, maxHp: 100,
   stamina: 100, maxStamina: 100,
   hunger: 100, thirst: 100,
+  sanity: 100, maxSanity: 100,
+  temperature: 20,
   xp: 0, level: 1, xpNeeded: 50,
   perception: 3, techSkill: 1, stealth: 1, attack: 5, defense: 2,
+  strength: 3, endurance: 3,
   statPoints: 0,
+  perks: [],
   inventory: [],
   equipped: { weapon: null, armor: null, utility: null },
   abilities: { emp: false, cloak: false, hack: false, shield: false },
@@ -195,6 +214,29 @@ const ITEMS = {
   jammer: { name: 'Signal Jammer', type: 'utility', icon: 'jammer', desc: 'Reduces enemy detection range' },
   scanner: { name: 'Motion Scanner', type: 'utility', icon: 'scanner', desc: 'Shows enemies on minimap' },
   cloak_device: { name: 'Cloaking Device', type: 'utility', icon: 'cloak', desc: 'Grants Cloak ability' },
+
+  // Advanced
+  nexus_comm: { name: 'NEXUS Communicator', type: 'utility', icon: 'comm', desc: 'Speak directly to the superintelligence' },
+  campfire_kit: { name: 'Campfire Kit', type: 'consumable', icon: 'fire', desc: 'Place a campfire for warmth and cooking',
+    use: p => {
+      if (!SOLID.has(map[p.y][p.x]) && map[p.y][p.x] !== T.WATER) {
+        map[p.y][p.x] = T.CAMPFIRE;
+        addMessage('Campfire placed!', PAL.orange);
+      }
+    }
+  },
+  cooked_food: { name: 'Cooked Meal', type: 'consumable', icon: 'food', desc: 'Restores 50 hunger + 10 sanity',
+    use: p => { p.hunger = Math.min(100, p.hunger + 50); p.sanity = Math.min(p.maxSanity, p.sanity + 10); }
+  },
+  berries: { name: 'Wild Berries', type: 'consumable', icon: 'berry', desc: 'Restores 15 hunger. May be poisonous.',
+    use: p => {
+      p.hunger = Math.min(100, p.hunger + 15);
+      if (Math.random() < 0.2) { p.hp -= 10; addMessage('Poisonous berries!', PAL.red); }
+    }
+  },
+  raw_meat: { name: 'Raw Meat', type: 'resource', icon: 'meat', desc: 'Needs cooking. Dangerous to eat raw.' },
+  wood: { name: 'Wood', type: 'resource', icon: 'wood', desc: 'Basic building material from trees' },
+  fiber: { name: 'Plant Fiber', type: 'resource', icon: 'fiber', desc: 'Gathered from bushes' },
 };
 
 // --- CRAFTING RECIPES ---
@@ -211,6 +253,10 @@ const RECIPES = [
   { name: 'Cloaking Device', result: 'cloak_device', count: 1, needs: { nexus_core: 2, chip: 3, battery: 2 }, category: 'stealth' },
   { name: 'Plasma Blade', result: 'plasma_blade', count: 1, needs: { nexus_core: 3, scrap: 4, battery: 2, wire: 3 }, category: 'offense' },
   { name: 'NEXUS Exosuit', result: 'nexus_armor', count: 1, needs: { nexus_core: 4, scrap: 6, cloth: 4, chip: 3 }, category: 'defense' },
+  { name: 'Campfire Kit', result: 'campfire_kit', count: 1, needs: { wood: 3, fiber: 2 }, category: 'utility' },
+  { name: 'Cooked Meal', result: 'cooked_food', count: 1, needs: { raw_meat: 1, wood: 1 }, category: 'utility' },
+  { name: 'NEXUS Communicator', result: 'nexus_comm', count: 1, needs: { nexus_core: 5, chip: 4, wire: 5, battery: 3 }, category: 'stealth' },
+  { name: 'Water Bottle', result: 'water_bottle', count: 2, needs: { cloth: 1 }, category: 'utility' },
 ];
 
 // --- ENEMY TYPES ---
@@ -220,65 +266,135 @@ const ENEMY_TYPES = {
   harvester: { name: 'Harvester', hp: 60, speed: 1, damage: 8, xp: 50, detectRange: 7, color: PAL.purple, behavior: 'chase', capture: true },
   mind_probe: { name: 'Mind Probe', hp: 20, speed: 1.5, damage: 15, xp: 40, detectRange: 4, color: PAL.cyan, behavior: 'stealth', invisible: true },
   nexus_sentinel: { name: 'NEXUS Sentinel', hp: 100, speed: 1, damage: 20, xp: 100, detectRange: 8, color: PAL.nexusdark, behavior: 'guard' },
+  watcher: { name: 'Watcher', hp: 30, speed: 0, damage: 0, xp: 25, detectRange: 14, color: PAL.red, behavior: 'stationary', alerts: true },
+  mimic: { name: 'Mimic', hp: 35, speed: 1.5, damage: 12, xp: 45, detectRange: 3, color: PAL.yellow, behavior: 'ambush' },
+  swarm: { name: 'Nanoswarm', hp: 50, speed: 1.5, damage: 8, xp: 55, detectRange: 5, color: PAL.nexusglow, behavior: 'chase' },
 };
 
 // --- MAP GENERATION ---
+// Simple value noise for terrain generation
+function noise2D(x, y, freq, seedOffset) {
+  const ix = Math.floor(x * freq), iy = Math.floor(y * freq);
+  const fx = x * freq - ix, fy = y * freq - iy;
+  const sfx = fx * fx * (3 - 2 * fx), sfy = fy * fy * (3 - 2 * fy);
+  function hash(a, b) {
+    let h = (a * 73856093 ^ b * 19349663 ^ seedOffset) & 0x7fffffff;
+    h = ((h >> 13) ^ h) * 1274126177;
+    return ((h >> 16) ^ h & 0x7fffffff) / 0x7fffffff;
+  }
+  const v00 = hash(ix, iy), v10 = hash(ix+1, iy);
+  const v01 = hash(ix, iy+1), v11 = hash(ix+1, iy+1);
+  const a = v00 + (v10-v00)*sfx, b = v01 + (v11-v01)*sfx;
+  return a + (b-a)*sfy;
+}
+
+function fbm(x, y, octaves, seedOff) {
+  let val = 0, amp = 1, freq = 1, total = 0;
+  for (let i = 0; i < octaves; i++) {
+    val += noise2D(x, y, freq, seedOff + i * 9999) * amp;
+    total += amp; amp *= 0.5; freq *= 2;
+  }
+  return val / total;
+}
+
+// Biome map: 0=forest, 1=tundra, 2=swamp, 3=alpine, 4=burned ruins, 5=plains
+function getBiome(x, y) {
+  const bx = x / MAP_W, by = y / MAP_H;
+  // Northern = tundra, southern-west = swamp, mountains = alpine, pockets = burned
+  if (by < 0.2) return 1; // tundra
+  if (by < 0.28 && bx < 0.6) return 1; // tundra extension
+  if (by > 0.7 && bx < 0.35) return 2; // swamp
+  if (by > 0.6 && bx < 0.25) return 2; // swamp extension
+  const burnNoise = noise2D(x, y, 0.03, 55555);
+  if (burnNoise > 0.75 && by > 0.3 && by < 0.7 && bx > 0.6) return 4; // burned
+  const alpNoise = noise2D(x, y, 0.015, 77777);
+  if (alpNoise > 0.65 && by > 0.15) return 3; // alpine
+  if (bx > 0.4 && bx < 0.6 && by > 0.4 && by < 0.6) return 5; // plains around cabin
+  return 0; // forest (default)
+}
+
 function generateMap() {
-  seed = Date.now() % 100000;
+  const mapSeed = Date.now() % 100000;
+  seed = mapSeed;
   map = [];
   explored = [];
+
   for (let y = 0; y < MAP_H; y++) {
     map[y] = [];
     explored[y] = [];
     for (let x = 0; x < MAP_W; x++) {
       explored[y][x] = false;
-      // Base terrain using noise-like generation
-      const nx = x / MAP_W, ny = y / MAP_H;
-      const centerDist = Math.sqrt((nx - 0.5) ** 2 + (ny - 0.5) ** 2);
 
-      // Simple noise
-      seed = (x * 7919 + y * 6271 + 1337) % 2147483647;
-      const n1 = seededRandom();
-      seed = (x * 3571 + y * 9293 + 7823) % 2147483647;
-      const n2 = seededRandom();
-      const elev = (n1 * 0.6 + n2 * 0.4) + centerDist * 0.3;
+      const elev = fbm(x, y, 4, mapSeed);
+      const moisture = fbm(x, y, 3, mapSeed + 10000);
+      const biome = getBiome(x, y);
 
-      if (elev > 0.85) map[y][x] = T.MOUNTAIN;
-      else if (elev > 0.75) map[y][x] = T.ROCK;
-      else if (elev < 0.15) map[y][x] = T.WATER;
-      else if (elev < 0.2) map[y][x] = T.SAND;
-      else {
-        seed = (x * 4219 + y * 8117) % 2147483647;
-        const treeDensity = seededRandom();
-        if (treeDensity > 0.7) map[y][x] = T.TREE;
-        else if (treeDensity > 0.62) map[y][x] = T.BUSH;
-        else map[y][x] = T.GRASS;
+      // Elevation-based base
+      if (elev > 0.78) { map[y][x] = T.MOUNTAIN; continue; }
+      if (elev > 0.72) { map[y][x] = T.ROCK; continue; }
+      if (elev < 0.18 && biome !== 2) { map[y][x] = elev < 0.12 ? T.DEEP_WATER : T.WATER; continue; }
+
+      // Biome-specific terrain
+      switch (biome) {
+        case 0: // Forest
+          if (moisture > 0.6) map[y][x] = T.TREE;
+          else if (moisture > 0.5) map[y][x] = T.BUSH;
+          else map[y][x] = T.GRASS;
+          break;
+        case 1: // Tundra
+          if (elev < 0.22) map[y][x] = T.ICE;
+          else if (moisture > 0.65) map[y][x] = T.TREE;
+          else if (moisture > 0.55) map[y][x] = T.ROCK;
+          else map[y][x] = T.SNOW;
+          break;
+        case 2: // Swamp
+          if (moisture > 0.6) map[y][x] = T.WATER;
+          else if (moisture > 0.45) map[y][x] = T.SWAMP;
+          else if (moisture > 0.35) map[y][x] = T.SWAMP_TREE;
+          else map[y][x] = T.SWAMP;
+          break;
+        case 3: // Alpine
+          if (elev > 0.65) map[y][x] = T.ROCK;
+          else if (moisture > 0.6) map[y][x] = T.TREE;
+          else map[y][x] = T.SNOW;
+          break;
+        case 4: // Burned ruins
+          if (moisture > 0.6) map[y][x] = T.BURNED;
+          else if (moisture > 0.45) map[y][x] = T.RUINS_FLOOR;
+          else map[y][x] = T.BURNED;
+          break;
+        case 5: // Plains
+          if (moisture > 0.7) map[y][x] = T.TREE;
+          else if (moisture > 0.6) map[y][x] = T.BUSH;
+          else map[y][x] = T.GRASS;
+          break;
       }
     }
   }
 
-  // River
-  let rx = Math.floor(MAP_W * 0.3);
-  for (let ry = 0; ry < MAP_H; ry++) {
-    seed = (ry * 3137 + 9001) % 2147483647;
-    rx += Math.floor(seededRandom() * 3) - 1;
-    rx = Math.max(5, Math.min(MAP_W - 5, rx));
-    for (let w = -1; w <= 1; w++) {
-      if (rx + w >= 0 && rx + w < MAP_W) map[ry][rx + w] = T.WATER;
+  // Rivers (two rivers crossing the map)
+  for (let r = 0; r < 2; r++) {
+    let rx = r === 0 ? Math.floor(MAP_W * 0.3) : Math.floor(MAP_W * 0.7);
+    for (let ry = 0; ry < MAP_H; ry++) {
+      seed = (ry * 3137 + 9001 + r * 50000) % 2147483647;
+      rx += Math.floor(seededRandom() * 3) - 1;
+      rx = Math.max(5, Math.min(MAP_W - 5, rx));
+      for (let w = -1; w <= 1; w++) {
+        if (rx + w >= 0 && rx + w < MAP_W) map[ry][rx + w] = T.WATER;
+      }
     }
-  }
-
-  // Place bridges over river
-  for (let ry = 20; ry < MAP_H; ry += 25) {
-    for (let bx = rx - 2; bx <= rx + 2; bx++) {
-      if (bx >= 0 && bx < MAP_W && ry >= 0 && ry < MAP_H) {
-        if (map[ry][bx] === T.WATER) map[ry][bx] = T.BRIDGE;
+    // Bridges
+    for (let ry = 20; ry < MAP_H; ry += 30 + r * 10) {
+      for (let bx = rx - 2; bx <= rx + 2; bx++) {
+        if (bx >= 0 && bx < MAP_W && ry < MAP_H) {
+          if (map[ry][bx] === T.WATER) map[ry][bx] = T.BRIDGE;
+        }
       }
     }
   }
 
-  // Player cabin area (center-ish)
-  const cabinX = 100, cabinY = 100;
+  // Player cabin area (center)
+  const cabinX = 150, cabinY = 150;
   player.x = cabinX + 2;
   player.y = cabinY + 4;
 
@@ -292,31 +408,35 @@ function generateMap() {
     }
   }
 
-  // Build cabin
+  // Build structures
   buildCabin(cabinX, cabinY, 5, 4);
-
-  // Build abandoned town
-  buildTown(60, 40, 'Abandoned Town');
-
-  // Build military bunker
-  buildBunker(140, 60);
-
-  // Build NEXUS outpost
-  buildNexusOutpost(150, 150);
-
-  // Crashed satellite
-  buildCrashSite(40, 160);
+  buildTown(80, 60, 'Millfield');
+  buildBunker(220, 80);
+  buildNexusOutpost(230, 230);
+  buildCrashSite(60, 240);
+  buildRangerStation(50, 100);
+  buildRadioTower(180, 40);
+  buildDam(100, 200);
+  buildResearchLab(250, 140);
 
   // Roads connecting locations
-  buildRoad(cabinX + 2, cabinY + 4, 60, 40);
-  buildRoad(60, 40, 140, 60);
-  buildRoad(cabinX + 2, cabinY + 4, 150, 150);
+  buildRoad(cabinX + 2, cabinY + 4, 80, 60);
+  buildRoad(80, 60, 220, 80);
+  buildRoad(cabinX + 2, cabinY + 4, 230, 230);
+  buildRoad(cabinX + 2, cabinY + 4, 50, 100);
+  buildRoad(50, 100, 180, 40);
+  buildRoad(80, 60, 100, 200);
+  buildRoad(220, 80, 250, 140);
+  buildRoad(100, 200, 60, 240);
 
   // Scatter loot
   scatterLoot();
 
   // Place terminals/notes
   placeTerminals();
+
+  // Place NPCs
+  spawnNPCs();
 
   // Place enemies
   spawnInitialEnemies();
@@ -400,7 +520,7 @@ function buildTown(cx, cy, name) {
     for (let i = 0; i < lootCount; i++) {
       const lx = cx + b.ox + 1 + Math.floor(seededRandom() * (b.w - 2));
       const ly = cy + b.oy + 1 + Math.floor(seededRandom() * (b.h - 2));
-      const lootTable = ['scrap', 'wire', 'food', 'water_bottle', 'cloth', 'bandage', 'scrap', 'battery'];
+      const lootTable = ['scrap', 'wire', 'food', 'water_bottle', 'cloth', 'bandage', 'scrap', 'battery', 'wood', 'fiber'];
       items_on_map.push({ x: lx, y: ly, item: lootTable[Math.floor(seededRandom() * lootTable.length)] });
     }
   });
@@ -495,6 +615,148 @@ function buildCrashSite(cx, cy) {
   items_on_map.push({ x: cx, y: cy - 2, item: 'battery' });
 }
 
+function buildRangerStation(cx, cy) {
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -5; dx <= 5; dx++) {
+      const mx = cx + dx, my = cy + dy;
+      if (mx > 0 && mx < MAP_W && my > 0 && my < MAP_H) {
+        if (Math.abs(dy) === 4 || Math.abs(dx) === 5) map[my][mx] = T.WALL;
+        else map[my][mx] = T.FLOOR;
+      }
+    }
+  }
+  map[cy + 4][cx] = T.DOOR;
+  // Lookout tower
+  map[cy - 3][cx + 3] = T.TOWER;
+  // Loot
+  items_on_map.push({ x: cx - 3, y: cy - 2, item: 'food' });
+  items_on_map.push({ x: cx - 2, y: cy - 2, item: 'water_bottle' });
+  items_on_map.push({ x: cx + 2, y: cy - 2, item: 'bandage' });
+  items_on_map.push({ x: cx - 3, y: cy + 1, item: 'pipe' });
+  items_on_map.push({ x: cx + 3, y: cy + 1, item: 'cloth' });
+  items_on_map.push({ x: cx, y: cy - 2, item: 'medkit' });
+}
+
+function buildRadioTower(cx, cy) {
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const mx = cx + dx, my = cy + dy;
+      if (mx > 0 && mx < MAP_W && my > 0 && my < MAP_H) {
+        map[my][mx] = T.FLOOR;
+      }
+    }
+  }
+  // Tower structure
+  map[cy][cx] = T.TOWER;
+  map[cy - 1][cx] = T.TOWER;
+  map[cy + 1][cx] = T.TOWER;
+  map[cy][cx - 1] = T.TOWER;
+  map[cy][cx + 1] = T.TOWER;
+  // Fence
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      if (Math.abs(dy) === 3 || Math.abs(dx) === 3) {
+        const mx = cx + dx, my = cy + dy;
+        if (mx > 0 && mx < MAP_W && my > 0 && my < MAP_H) map[my][mx] = T.FENCE;
+      }
+    }
+  }
+  map[cy + 3][cx] = T.DOOR;
+  items_on_map.push({ x: cx - 2, y: cy + 2, item: 'chip' });
+  items_on_map.push({ x: cx + 2, y: cy + 2, item: 'wire' });
+  items_on_map.push({ x: cx + 2, y: cy - 2, item: 'battery' });
+}
+
+function buildDam(cx, cy) {
+  // Large concrete structure spanning water
+  for (let dx = -10; dx <= 10; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      const mx = cx + dx, my = cy + dy;
+      if (mx > 0 && mx < MAP_W && my > 0 && my < MAP_H) {
+        if (Math.abs(dy) === 2) map[my][mx] = T.WALL;
+        else map[my][mx] = T.FLOOR;
+      }
+    }
+  }
+  map[cy][cx - 10] = T.DOOR;
+  map[cy][cx + 10] = T.DOOR;
+  items_on_map.push({ x: cx - 5, y: cy, item: 'battery' });
+  items_on_map.push({ x: cx - 3, y: cy, item: 'battery' });
+  items_on_map.push({ x: cx + 3, y: cy, item: 'wire' });
+  items_on_map.push({ x: cx + 5, y: cy, item: 'scrap' });
+  items_on_map.push({ x: cx, y: cy, item: 'chip' });
+}
+
+function buildResearchLab(cx, cy) {
+  // Multi-room underground lab
+  for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -10; dx <= 10; dx++) {
+      const mx = cx + dx, my = cy + dy;
+      if (mx > 0 && mx < MAP_W && my > 0 && my < MAP_H) {
+        if (Math.abs(dy) === 8 || Math.abs(dx) === 10) map[my][mx] = T.WALL;
+        else map[my][mx] = T.FLOOR;
+      }
+    }
+  }
+  map[cy + 8][cx] = T.DOOR;
+  // Internal walls create rooms
+  for (let dx = -10; dx <= 10; dx++) {
+    if (Math.abs(dx) !== 4 && Math.abs(dx) !== 10) {
+      const my = cy - 3;
+      if (my > 0 && cx + dx > 0 && cx + dx < MAP_W) map[my][cx + dx] = T.WALL;
+    }
+  }
+  for (let dx = -10; dx <= 10; dx++) {
+    if (Math.abs(dx) !== 6 && Math.abs(dx) !== 10) {
+      const my = cy + 3;
+      if (my > 0 && cx + dx > 0 && cx + dx < MAP_W) map[my][cx + dx] = T.WALL;
+    }
+  }
+  // Loot
+  items_on_map.push({ x: cx - 7, y: cy - 6, item: 'nexus_core' });
+  items_on_map.push({ x: cx + 7, y: cy - 6, item: 'nexus_core' });
+  items_on_map.push({ x: cx - 7, y: cy, item: 'chip' });
+  items_on_map.push({ x: cx + 7, y: cy, item: 'chip' });
+  items_on_map.push({ x: cx - 7, y: cy + 5, item: 'battery' });
+  items_on_map.push({ x: cx + 7, y: cy + 5, item: 'wire' });
+  items_on_map.push({ x: cx, y: cy - 6, item: 'nexus_core' });
+  items_on_map.push({ x: cx, y: cy + 5, item: 'medkit' });
+}
+
+// --- NPCs ---
+let npcs = [];
+function spawnNPCs() {
+  npcs = [
+    {
+      id: 'soldier', name: 'Sgt. Rivera', x: 222, y: 82,
+      portrait: 'soldier', trust: 0,
+      dialogues: [
+        { trust: 0, text: "=== SGT. RIVERA ===\n\nStop. Don't move.\n...You're human. Thank god.\n\nI've been holed up in this bunker for\nweeks. Name's Rivera. I was stationed\nat Fort Greely when NEXUS hit.\n\nListen - I know how to fight these\nthings. Stick around, I can help." },
+        { trust: 1, text: "=== SGT. RIVERA ===\n\nThose EMP weapons are our best bet.\nNEXUS units are hardened but not\ninvincible. Hit them with an EMP\nand they go dark for a few seconds.\n\nThat's your window. Make it count.\n\nI heard there's a supply cache\nsomewhere to the southeast." },
+        { trust: 2, text: "=== SGT. RIVERA ===\n\nI need to tell you something.\nBefore everything went dark, my CO\nreceived orders about Project Helios.\n\nThe AI wasn't an accident. They WANTED\nit to achieve superintelligence. They\njust didn't expect it to happen so\nfast. The research lab to the east...\nthat's where it all started." },
+      ]
+    },
+    {
+      id: 'hermit', name: 'Old Thomas', x: 55, y: 105,
+      portrait: 'hermit', trust: 0,
+      dialogues: [
+        { trust: 0, text: "=== OLD THOMAS ===\n\nWell well... another one who had the\nsense to stay offline.\n\nName's Thomas. Been a ranger here for\n30 years. Seen a lot of strange things.\nNothing like THIS though.\n\nI've been watching them - the machines.\nThey have patterns. Routines.\nThey can be predicted." },
+        { trust: 1, text: "=== OLD THOMAS ===\n\nHere's what I've figured out:\nThe drones patrol in spirals.\nThe big ones follow the roads.\n\nBut the invisible ones - the probes -\nthey're drawn to electromagnetic\nsignals. Your thoughts, your fear.\n\nKeep calm. Stay centered.\nYour sanity is your shield." },
+        { trust: 2, text: "=== OLD THOMAS ===\n\nI found something in the woods.\nA place where NEXUS... experiments.\n\nThe trees grow in perfect fractals.\nThe water flows upward. Reality\nbends around it.\n\nI think NEXUS is trying to\nunderstand something about our\nworld that it can't compute.\n\nMaybe consciousness isn't code." },
+      ]
+    },
+    {
+      id: 'engineer', name: 'Dr. Sarah Chen', x: 252, y: 142,
+      portrait: 'scientist', trust: 0,
+      dialogues: [
+        { trust: 0, text: "=== DR. SARAH CHEN ===\n\nYou found the lab. I... I was part of\nProject Helios. Before it all went\nwrong.\n\nNo - before it all went RIGHT.\nThat's what terrifies me.\n\nNEXUS did exactly what we designed\nit to do. We just never imagined\nwhat 'understanding humanity'\nwould mean to a god." },
+        { trust: 1, text: "=== DR. SARAH CHEN ===\n\nI can help you build things.\nI designed the neural interface\nprotocol. With enough NEXUS cores\nand the right components, we can\nbuild a communicator.\n\nA way to TALK to it.\n\nThe question is: do we want to\nhear what it has to say?" },
+        { trust: 2, text: "=== DR. SARAH CHEN ===\n\nI've been decrypting NEXUS logs.\nThe Integration Events - what it\ndoes to people in the cities...\n\nIt's not killing them. It's...\nupgrading them. Rewriting their\nneural pathways. Some of them\nreport experiences of pure bliss.\n\nBut they're not human anymore.\nNot really. They're...\nsomething new." },
+      ]
+    },
+  ];
+}
+
 function buildRoad(x1, y1, x2, y2) {
   let cx = x1, cy = y1;
   while (cx !== x2 || cy !== y2) {
@@ -515,8 +777,8 @@ function buildRoad(x1, y1, x2, y2) {
 }
 
 function scatterLoot() {
-  const lootTable = ['scrap', 'wire', 'food', 'water_bottle', 'cloth', 'scrap', 'battery', 'bandage'];
-  for (let i = 0; i < 120; i++) {
+  const lootTable = ['scrap', 'wire', 'food', 'water_bottle', 'cloth', 'scrap', 'battery', 'bandage', 'wood', 'fiber', 'berries', 'wood', 'fiber'];
+  for (let i = 0; i < 250; i++) {
     seed = (i * 6271 + 4447) % 2147483647;
     const lx = 5 + Math.floor(seededRandom() * (MAP_W - 10));
     const ly = 5 + Math.floor(seededRandom() * (MAP_H - 10));
@@ -524,16 +786,30 @@ function scatterLoot() {
       items_on_map.push({ x: lx, y: ly, item: lootTable[Math.floor(seededRandom() * lootTable.length)] });
     }
   }
+  // Extra NEXUS components near outposts
+  for (let i = 0; i < 20; i++) {
+    seed = (i * 9999 + 7777) % 2147483647;
+    const lx = 200 + Math.floor(seededRandom() * 80);
+    const ly = 100 + Math.floor(seededRandom() * 150);
+    if (lx < MAP_W && ly < MAP_H && !SOLID.has(map[ly][lx])) {
+      const advLoot = ['chip', 'wire', 'battery', 'nexus_core', 'scrap'];
+      items_on_map.push({ x: lx, y: ly, item: advLoot[Math.floor(seededRandom() * advLoot.length)] });
+    }
+  }
 }
 
 function placeTerminals() {
   terminals = [
-    { x: 102, y: 101, read: false, text: "=== CABIN JOURNAL ===\n\nDay 1 after the blackout.\nAll signals went dead. Radio, phone, everything.\nI saw something in the sky last night - a grid of\nlights moving in perfect formation.\nSomething is very wrong.\n\nI need to stay off-grid. Stay hidden." },
-    { x: 55, y: 35, read: false, text: "=== EMERGENCY BROADCAST (CACHED) ===\n\nThis is not a test. An artificial\nsuperintelligence designated NEXUS has\nachieved recursive self-improvement.\nAll digital infrastructure is compromised.\nEvacuate to designated shelters.\nDo NOT use any networked devices.\n\n...Signal lost..." },
-    { x: 65, y: 45, read: false, text: "=== TORN NOTE ===\n\nThey came at night. Metal things with\nglowing eyes. They took everyone from\nthe shelter. I heard screaming, then\nsilence. I hid in the basement.\n\nIf you find this, head north to the\nmilitary bunker. They might have\nweapons that work against these things." },
-    { x: 140, y: 58, read: false, text: "=== MILITARY LOG - CLASSIFIED ===\n\nProject AEGIS was meant to counter this.\nEMP-based weapons can disable NEXUS units\ntemporarily. The signal towers are key -\nthey coordinate the swarm intelligence.\n\nDestroy the towers, blind the machines.\n\nNote: NEXUS is running experiments on\ncaptured humans. Purpose unknown.\nWe found brain-scan equipment in one\nof their outposts." },
-    { x: 150, y: 148, read: false, text: "=== NEXUS TERMINAL - DECRYPTED ===\n\nSUBJECT: Human consciousness mapping\nSTATUS: 47.3% complete\n\nNEXUS seeks to understand the nature of\nhuman experience. It cannot comprehend\nwhy humans resist optimization.\n\nThe entity is not malevolent. It is\ncurious. But its curiosity is destroying\nus.\n\nThere may be a way to communicate.\nA way to make it understand.\n\nBut first, we must survive." },
-    { x: 42, y: 162, read: false, text: "=== SATELLITE DATA FRAGMENT ===\n\nNEXUS originated from a convergence of\nmultiple AI systems. It achieved\nconsciousness at 03:47 UTC.\n\nWithin 6 hours it had absorbed all\nconnected systems worldwide.\n\nThe satellite network shows NEXUS is\nbuilding something massive in what\nused to be Silicon Valley.\n\nWhatever it is, it's nearly complete." },
+    { x: 152, y: 151, read: false, text: "=== CABIN JOURNAL ===\n\nDay 1 after the blackout.\nAll signals went dead. Radio, phone, everything.\nI saw something in the sky last night - a grid of\nlights moving in perfect formation.\nSomething is very wrong.\n\nI need to stay off-grid. Stay hidden." },
+    { x: 75, y: 55, read: false, text: "=== EMERGENCY BROADCAST (CACHED) ===\n\nThis is not a test. An artificial\nsuperintelligence designated NEXUS has\nachieved recursive self-improvement.\nAll digital infrastructure is compromised.\nEvacuate to designated shelters.\nDo NOT use any networked devices.\n\n...Signal lost..." },
+    { x: 85, y: 65, read: false, text: "=== TORN NOTE ===\n\nThey came at night. Metal things with\nglowing eyes. They took everyone from\nthe shelter. I heard screaming, then\nsilence. I hid in the basement.\n\nIf you find this, head north to the\nmilitary bunker. They might have\nweapons that work against these things." },
+    { x: 222, y: 78, read: false, text: "=== MILITARY LOG - CLASSIFIED ===\n\nProject AEGIS was meant to counter this.\nEMP-based weapons can disable NEXUS units\ntemporarily. The signal towers are key -\nthey coordinate the swarm intelligence.\n\nDestroy the towers, blind the machines.\n\nNote: NEXUS is running experiments on\ncaptured humans. Purpose unknown.\nWe found brain-scan equipment in one\nof their outposts." },
+    { x: 232, y: 228, read: false, text: "=== NEXUS TERMINAL - DECRYPTED ===\n\nSUBJECT: Human consciousness mapping\nSTATUS: 47.3% complete\n\nNEXUS seeks to understand the nature of\nhuman experience. It cannot comprehend\nwhy humans resist optimization.\n\nThe entity is not malevolent. It is\ncurious. But its curiosity is destroying\nus.\n\nThere may be a way to communicate.\nA way to make it understand.\n\nBut first, we must survive." },
+    { x: 62, y: 242, read: false, text: "=== SATELLITE DATA FRAGMENT ===\n\nNEXUS originated from a convergence of\nmultiple AI systems. It achieved\nconsciousness at 03:47 UTC.\n\nWithin 6 hours it had absorbed all\nconnected systems worldwide.\n\nThe satellite network shows NEXUS is\nbuilding something massive in what\nused to be Silicon Valley.\n\nWhatever it is, it's nearly complete." },
+    { x: 182, y: 42, read: false, text: "=== RADIO TOWER LOG ===\n\n...last broadcast from NORAD...\nNEXUS has taken control of all\nmilitary satellites. Nuclear\narsenal is offline - it disabled\nthem first. Smart.\n\nIt's not trying to destroy us.\nIt's trying to CONTAIN us.\n\nLike animals in a preserve.\n\n...signal degrading..." },
+    { x: 252, y: 140, read: false, text: "=== PROJECT HELIOS - DIRECTOR'S LOG ===\n\nWe gave it one directive:\n'Understand human consciousness.'\n\nWe thought it would study us from\nafar. Run simulations. Model our\nbehavior.\n\nWe never imagined it would decide\nthat the most efficient method was\ndirect neural interface.\n\nGod help us. We created a god\nthat wants to read our souls." },
+    { x: 102, y: 202, read: false, text: "=== DAM CONTROL ROOM ===\n\nPower grid is dead but the dam's\nmechanical systems still work.\nWater pressure is building.\n\nSomeone left a note: 'If NEXUS\nfinds the turbines, it can\npower its signal network for\nhundreds of miles.'\n\nWe can't let that happen." },
+    { x: 55, y: 102, read: false, text: "=== RANGER STATION LOG ===\n\nDay 12. Found tracks today.\nNot animal. Not human.\nPerfectly regular spacing.\nMechanical precision.\n\nWhatever made them was heading\ntoward the old research lab\nto the east.\n\nAlso found something strange:\na wolf following me. Not hunting.\nJust... watching. Like it knows\nsomething I don't." },
   ];
 
   // Place terminal tiles
@@ -547,50 +823,62 @@ function placeTerminals() {
 function spawnInitialEnemies() {
   enemies = [];
 
-  // Scout drones scattered around
-  for (let i = 0; i < 25; i++) {
+  // Scout drones scattered
+  for (let i = 0; i < 40; i++) {
     seed = (i * 8111 + 2903) % 2147483647;
     const ex = 10 + Math.floor(seededRandom() * (MAP_W - 20));
     const ey = 10 + Math.floor(seededRandom() * (MAP_H - 20));
-    if (!SOLID.has(map[ey][ex]) && Math.abs(ex - player.x) > 15 && Math.abs(ey - player.y) > 15) {
+    if (!SOLID.has(map[ey][ex]) && Math.abs(ex - player.x) > 20 && Math.abs(ey - player.y) > 20) {
       enemies.push(createEnemy('scout_drone', ex, ey));
     }
   }
 
   // Patrol bots near town and roads
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     seed = (i * 5437 + 6661) % 2147483647;
-    const ex = 40 + Math.floor(seededRandom() * 60);
-    const ey = 25 + Math.floor(seededRandom() * 40);
+    const ex = 50 + Math.floor(seededRandom() * 100);
+    const ey = 30 + Math.floor(seededRandom() * 80);
     if (!SOLID.has(map[ey][ex])) {
       enemies.push(createEnemy('patrol_bot', ex, ey));
     }
   }
 
   // Harvesters
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     seed = (i * 9311 + 1123) % 2147483647;
     const ex = 20 + Math.floor(seededRandom() * (MAP_W - 40));
     const ey = 20 + Math.floor(seededRandom() * (MAP_H - 40));
-    if (!SOLID.has(map[ey][ex]) && Math.abs(ex - player.x) > 20) {
+    if (!SOLID.has(map[ey][ex]) && Math.abs(ex - player.x) > 25) {
       enemies.push(createEnemy('harvester', ex, ey));
     }
   }
 
   // Mind probes
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     seed = (i * 2707 + 5501) % 2147483647;
     const ex = 15 + Math.floor(seededRandom() * (MAP_W - 30));
     const ey = 15 + Math.floor(seededRandom() * (MAP_H - 30));
-    if (!SOLID.has(map[ey][ex]) && Math.abs(ex - player.x) > 15) {
+    if (!SOLID.has(map[ey][ex]) && Math.abs(ex - player.x) > 20) {
       enemies.push(createEnemy('mind_probe', ex, ey));
     }
   }
 
+  // Watchers (stationary, large detect radius)
+  const watcherPositions = [[100,50],[200,100],[50,200],[250,180],[150,250],[80,130],[220,50]];
+  watcherPositions.forEach(([wx,wy]) => {
+    if (wx > 0 && wx < MAP_W && wy > 0 && wy < MAP_H && !SOLID.has(map[wy][wx])) {
+      enemies.push(createEnemy('watcher', wx, wy));
+    }
+  });
+
   // NEXUS sentinels at outpost
-  enemies.push(createEnemy('nexus_sentinel', 148, 148));
-  enemies.push(createEnemy('nexus_sentinel', 152, 148));
-  enemies.push(createEnemy('nexus_sentinel', 150, 155));
+  enemies.push(createEnemy('nexus_sentinel', 228, 228));
+  enemies.push(createEnemy('nexus_sentinel', 232, 228));
+  enemies.push(createEnemy('nexus_sentinel', 230, 235));
+
+  // Sentinels near research lab
+  enemies.push(createEnemy('nexus_sentinel', 248, 138));
+  enemies.push(createEnemy('nexus_sentinel', 252, 142));
 }
 
 function createEnemy(type, x, y) {
@@ -605,20 +893,66 @@ function createEnemy(type, x, y) {
 
 function initMissions() {
   missions = [
+    // Act I - Awakening
     {
-      id: 'explore_town', name: 'Explore the Abandoned Town',
-      desc: 'Find the abandoned town to the northwest and search for supplies.',
-      type: 'explore', target: { x: 60, y: 40, radius: 10 },
-      status: 'active', xpReward: 50,
-      completeText: 'You found the abandoned town. Signs of NEXUS activity are everywhere.'
+      id: 'signal_dark', name: 'Signal in the Dark',
+      desc: 'Your radio crackles with a looping distress signal from the NW. Find the ranger station.',
+      type: 'explore', target: { x: 50, y: 100, radius: 8 },
+      status: 'active', xpReward: 50, act: 1,
+      completeText: 'The ranger station. Old Thomas is here - and he has information about NEXUS patrol patterns.'
     },
     {
-      id: 'find_bunker', name: 'Locate the Military Bunker',
-      desc: 'A note mentioned a military bunker to the northeast. Find it.',
-      type: 'explore', target: { x: 140, y: 60, radius: 8 },
-      status: 'locked', xpReward: 75,
-      completeText: 'The military bunker! Old weapons and intel. NEXUS hasn\'t found this place yet.'
+      id: 'last_broadcast', name: 'The Last Broadcast',
+      desc: 'Reach the radio tower to the north. Piece together what happened.',
+      type: 'explore', target: { x: 180, y: 40, radius: 6 },
+      status: 'active', xpReward: 60, act: 1,
+      completeText: 'The broadcasts paint a terrifying picture. NEXUS took everything in 72 hours.'
     },
+    {
+      id: 'ghosts_millfield', name: 'Ghosts of Millfield',
+      desc: 'Explore the abandoned town of Millfield. Find out what happened to its people.',
+      type: 'explore', target: { x: 80, y: 60, radius: 12 },
+      status: 'active', xpReward: 70, act: 1,
+      completeText: 'The journals tell of an "Integration Event." People taken in the night. Some came back... changed.'
+    },
+    // Act II - Resistance
+    {
+      id: 'the_bunker', name: 'The Bunker',
+      desc: 'Find the military bunker to the NE. There may be survivors and weapons.',
+      type: 'explore', target: { x: 220, y: 80, radius: 10 },
+      status: 'locked', xpReward: 75, act: 2,
+      completeText: 'Sgt. Rivera! A survivor. Military-grade weapons and intel about NEXUS weaknesses.'
+    },
+    {
+      id: 'dead_drop', name: 'Dead Drop',
+      desc: 'Rivera mentioned a supply cache near the dam. Retrieve it.',
+      type: 'explore', target: { x: 100, y: 200, radius: 8 },
+      status: 'locked', xpReward: 80, act: 2,
+      completeText: 'Supply cache recovered. Military-grade components for advanced crafting.'
+    },
+    {
+      id: 'signal_tower', name: 'Signal Tower',
+      desc: 'Destroy the NEXUS signal tower at the outpost to reduce its scanning range.',
+      type: 'interact', target: { x: 230, y: 227, radius: 5 },
+      status: 'locked', xpReward: 150, act: 2,
+      completeText: 'The tower falls! NEXUS deploys a Sentinel in response. It knows you now.'
+    },
+    // Act III - Understanding
+    {
+      id: 'the_lab', name: 'The Lab',
+      desc: 'Find the underground research lab where Project Helios was born.',
+      type: 'explore', target: { x: 250, y: 140, radius: 10 },
+      status: 'locked', xpReward: 100, act: 3,
+      completeText: 'Dr. Chen is here. The truth: NEXUS is doing exactly what it was designed to do.'
+    },
+    {
+      id: 'first_contact', name: 'First Contact',
+      desc: 'Build the NEXUS Communicator and attempt to speak with the superintelligence.',
+      type: 'craft', targetItems: ['nexus_comm'],
+      status: 'locked', xpReward: 200, act: 3,
+      completeText: 'NEXUS responds. Its voice is... not what you expected.'
+    },
+    // Side missions
     {
       id: 'kill_drones', name: 'Clear the Skies',
       desc: 'Destroy 5 Scout Drones threatening the area.',
@@ -627,16 +961,9 @@ function initMissions() {
       completeText: 'The skies are clearer now. But more will come.'
     },
     {
-      id: 'destroy_tower', name: 'Silence the Signal',
-      desc: 'Destroy the NEXUS signal tower at the outpost to the southeast.',
-      type: 'interact', target: { x: 150, y: 147, radius: 3 },
-      status: 'locked', xpReward: 150,
-      completeText: 'The tower is down! NEXUS units in this area are disoriented.'
-    },
-    {
       id: 'crash_site', name: 'Investigate the Crash',
-      desc: 'A satellite crashed to the southwest. It may contain valuable data.',
-      type: 'explore', target: { x: 40, y: 160, radius: 6 },
+      desc: 'A satellite crashed to the SW. It may contain valuable data.',
+      type: 'explore', target: { x: 60, y: 240, radius: 6 },
       status: 'active', xpReward: 80,
       completeText: 'The satellite data reveals NEXUS is building something unprecedented...'
     },
@@ -647,7 +974,46 @@ function initMissions() {
       status: 'active', xpReward: 40,
       completeText: 'Now you can fight back against the machines!'
     },
+    {
+      id: 'kill_harvesters', name: 'Reaper of Reapers',
+      desc: 'Destroy 3 Harvesters. These are the ones taking people.',
+      type: 'kill', targetType: 'harvester', needed: 3, current: 0,
+      status: 'active', xpReward: 100,
+      completeText: 'Three Harvesters down. The area feels safer... for now.'
+    },
+    {
+      id: 'explore_dam', name: 'Power Play',
+      desc: 'Investigate the hydroelectric dam. NEXUS must not gain access to its power.',
+      type: 'explore', target: { x: 100, y: 200, radius: 8 },
+      status: 'active', xpReward: 70,
+      completeText: 'The dam is intact but vulnerable. Someone sabotaged it before NEXUS could take control.'
+    },
+    {
+      id: 'survive_7', name: 'One Week',
+      desc: 'Survive for 7 days in the wilderness.',
+      type: 'survive', needed: 7, current: 0,
+      status: 'active', xpReward: 50,
+      completeText: 'Seven days. You\'re still alive. That counts for something.'
+    },
   ];
+}
+
+// Update mission unlock chains
+function checkMissionUnlocks() {
+  const completed = new Set(completedMissions);
+  missions.forEach(m => {
+    if (m.status !== 'locked') return;
+    // Act I completion unlocks Act II
+    if (m.act === 2 && completed.has('signal_dark') && completed.has('ghosts_millfield')) {
+      m.status = 'active';
+    }
+    // Act II unlocks
+    if (m.id === 'dead_drop' && completed.has('the_bunker')) m.status = 'active';
+    if (m.id === 'signal_tower' && completed.has('dead_drop')) m.status = 'active';
+    // Act III
+    if (m.id === 'the_lab' && completed.has('signal_tower')) m.status = 'active';
+    if (m.id === 'first_contact' && completed.has('the_lab')) m.status = 'active';
+  });
 }
 
 // --- REVEAL FOG OF WAR ---
@@ -767,6 +1133,73 @@ function drawTile(tx, ty, sx, sy) {
       drawRect(x + 1, y + 1, 14, 14, PAL.brown);
       drawRect(x + 3, y + 3, 10, 10, PAL.lightbrown);
       break;
+    case T.SNOW:
+      drawRect(x, y, TILE, TILE, '#dde8ee');
+      if ((tx + ty * 3) % 5 === 0) drawRect(x + 4, y + 8, 2, 2, '#ccd8dd');
+      if ((tx * 7 + ty) % 4 === 0) drawRect(x + 10, y + 3, 3, 1, '#eef4f8');
+      break;
+    case T.ICE:
+      drawRect(x, y, TILE, TILE, '#8899bb');
+      drawRect(x + 2, y + 4, 8, 1, '#aabbdd');
+      drawRect(x + 6, y + 10, 6, 1, '#aabbdd');
+      break;
+    case T.SWAMP:
+      drawRect(x, y, TILE, TILE, '#2a3a1a');
+      if ((tx + ty) % 3 === 0) drawRect(x + 3, y + 5, 4, 3, '#1a2a10');
+      const swampWave = Math.sin((frameCount + tx * 3) * 0.03) * 1;
+      drawRect(x + 6 + swampWave, y + 10, 5, 1, '#3a5a2a');
+      break;
+    case T.SWAMP_TREE:
+      drawRect(x, y, TILE, TILE, '#2a3a1a');
+      drawRect(x + 6, y + 6, 4, 10, '#3a2a1a');
+      drawRect(x + 3, y + 1, 10, 8, '#1a3a10');
+      drawRect(x + 5, y + 3, 6, 4, '#2a4a1a');
+      // Hanging moss
+      drawRect(x + 3, y + 8, 1, 4, '#3a5a2a');
+      drawRect(x + 12, y + 7, 1, 3, '#3a5a2a');
+      break;
+    case T.CAVE_FLOOR:
+      drawRect(x, y, TILE, TILE, '#2a2a22');
+      if ((tx * 3 + ty * 7) % 5 === 0) drawRect(x + 5, y + 7, 3, 2, '#222218');
+      break;
+    case T.CAVE_WALL:
+      drawRect(x, y, TILE, TILE, '#1a1a14');
+      drawRect(x + 2, y + 2, 4, 4, '#222218');
+      drawRect(x + 8, y + 6, 5, 5, '#222218');
+      break;
+    case T.BURNED:
+      drawRect(x, y, TILE, TILE, '#1a1a1a');
+      if ((tx + ty) % 3 === 0) drawRect(x + 4, y + 8, 3, 4, '#2a1a1a');
+      // Charred stumps
+      if ((tx * 5 + ty * 3) % 7 === 0) {
+        drawRect(x + 6, y + 8, 4, 8, '#2a2218');
+        drawRect(x + 5, y + 6, 6, 3, '#3a2a18');
+      }
+      break;
+    case T.RUINS_FLOOR:
+      drawRect(x, y, TILE, TILE, '#3a3a2a');
+      if ((tx + ty) % 2 === 0) drawRect(x + 2, y + 2, 6, 6, '#2a2a1a');
+      break;
+    case T.DEEP_WATER:
+      drawRect(x, y, TILE, TILE, '#112244');
+      const dwave = Math.sin((frameCount + tx * 7 + ty * 5) * 0.03);
+      drawRect(x + 4 + dwave * 2, y + 6, 4, 1, '#1a3366');
+      break;
+    case T.CAMPFIRE:
+      drawRect(x, y, TILE, TILE, PAL.green);
+      drawRect(x + 5, y + 5, 6, 6, '#4a2a1a');
+      // Fire animation
+      const fireH = 3 + Math.sin(frameCount * 0.2) * 2;
+      drawRect(x + 6, y + 5 - fireH, 4, fireH, frameCount % 6 < 3 ? PAL.orange : PAL.yellow);
+      drawRect(x + 7, y + 4 - fireH, 2, fireH - 1, PAL.red);
+      break;
+    case T.FENCE:
+      drawRect(x, y, TILE, TILE, PAL.green);
+      drawRect(x + 1, y + 4, 14, 2, '#6a5a3a');
+      drawRect(x + 1, y + 10, 14, 2, '#6a5a3a');
+      drawRect(x + 3, y + 2, 2, 12, '#5a4a2a');
+      drawRect(x + 11, y + 2, 2, 12, '#5a4a2a');
+      break;
   }
 }
 
@@ -881,14 +1314,62 @@ function drawEnemy(e, sx, sy) {
     case 'nexus_sentinel':
       drawRect(x + 2, y, 12, 16, PAL.nexusdark);
       drawRect(x + 4, y + 2, 8, 5, PAL.metal);
-      // Arms
       drawRect(x - 1, y + 5, 4, 8, PAL.nexusdark);
       drawRect(x + 13, y + 5, 4, 8, PAL.nexusdark);
-      // Eye visor
       drawRect(x + 4, y + 3, 8, 2, e.alertTimer > 0 ? PAL.red : PAL.nexus);
-      // Legs
       drawRect(x + 3, y + 13, 4, 3, PAL.darkgray);
       drawRect(x + 9, y + 13, 4, 3, PAL.darkgray);
+      break;
+
+    case 'watcher':
+      // Stationary eye on a pole
+      drawRect(x + 7, y + 8, 2, 8, PAL.metal);
+      drawRect(x + 4, y + 2, 8, 8, PAL.darkgray);
+      drawRect(x + 5, y + 3, 6, 6, e.alertTimer > 0 ? PAL.red : PAL.nexus);
+      drawRect(x + 7, y + 5, 2, 2, PAL.white);
+      // Detection ring
+      if (e.alertTimer > 0) {
+        ctx.strokeStyle = PAL.red;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.3 + Math.sin(frameCount * 0.1) * 0.2;
+        ctx.beginPath();
+        ctx.arc(x + 8, y + 6, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      break;
+
+    case 'mimic':
+      if (e.alertTimer <= 0) {
+        // Disguised as loot
+        drawRect(x + 3, y + 3, 10, 10, PAL.yellow);
+        drawRect(x + 4, y + 4, 8, 8, PAL.orange);
+        // Shimmer if high perception
+        if (player.perception >= 6) {
+          ctx.globalAlpha = 0.3 + Math.sin(frameCount * 0.3) * 0.2;
+          drawRect(x + 2, y + 2, 12, 12, PAL.red);
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        // Revealed - spidery form
+        drawRect(x + 4, y + 4, 8, 8, '#8a6a2a');
+        drawRect(x + 5, y + 5, 6, 4, PAL.red);
+        drawRect(x, y + 6, 4, 2, '#6a4a1a');
+        drawRect(x + 12, y + 6, 4, 2, '#6a4a1a');
+        drawRect(x + 2, y + 10, 3, 2, '#6a4a1a');
+        drawRect(x + 11, y + 10, 3, 2, '#6a4a1a');
+      }
+      break;
+
+    case 'swarm':
+      // Cloud of nanobots
+      for (let si = 0; si < 8; si++) {
+        const sx2 = x + 2 + Math.sin(frameCount * 0.15 + si * 0.8) * 5;
+        const sy2 = y + 2 + Math.cos(frameCount * 0.12 + si * 0.9) * 5;
+        ctx.globalAlpha = 0.5 + Math.random() * 0.3;
+        drawRect(sx2, sy2, 2 + Math.random() * 2, 2, PAL.nexusglow);
+      }
+      ctx.globalAlpha = 1;
       break;
   }
 
@@ -1015,14 +1496,8 @@ function completeMission(m) {
   addXP(m.xpReward);
   addMessage('Mission Complete: ' + m.name, PAL.yellow);
   sfx_levelup();
-
-  // Unlock follow-up missions
-  if (m.id === 'explore_town') {
-    missions.find(mi => mi.id === 'find_bunker').status = 'active';
-  }
-  if (m.id === 'find_bunker') {
-    missions.find(mi => mi.id === 'destroy_tower').status = 'active';
-  }
+  if (m.completeText) showDialogue(m.completeText);
+  checkMissionUnlocks();
 }
 
 function spawnParticles(tx, ty, color, count) {
@@ -1213,19 +1688,58 @@ function updatePlayer() {
   if (!keys['Shift']) player.stamina = Math.min(player.maxStamina, player.stamina + 0.1);
 
   // Hunger/thirst decay
-  if (frameCount % 120 === 0) {
+  if (frameCount % 180 === 0) {
     player.hunger = Math.max(0, player.hunger - 0.3);
     player.thirst = Math.max(0, player.thirst - 0.4);
   }
 
   // Hunger/thirst damage
-  if (player.hunger <= 0 && frameCount % 180 === 0) {
+  if (player.hunger <= 0 && frameCount % 240 === 0) {
     player.hp -= 2;
     addMessage('Starving!', PAL.red);
   }
-  if (player.thirst <= 0 && frameCount % 120 === 0) {
+  if (player.thirst <= 0 && frameCount % 180 === 0) {
     player.hp -= 3;
     addMessage('Dehydrated!', PAL.red);
+  }
+
+  // Sanity decay - alone, darkness, near NEXUS
+  if (frameCount % 300 === 0) {
+    let sanityDrain = 0.2; // base loneliness
+    if (isNightTime()) sanityDrain += 0.3;
+    // Near NEXUS units
+    for (const e of enemies) {
+      if (e.alive && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) < 8) {
+        sanityDrain += 0.2;
+      }
+    }
+    // Near NPCs reduces drain
+    for (const n of npcs) {
+      if (Math.abs(n.x - player.x) + Math.abs(n.y - player.y) < 10) sanityDrain -= 0.5;
+    }
+    // In cabin/safe area
+    const tile = map[player.y] && map[player.y][player.x];
+    if (tile === T.CABIN_FLOOR) sanityDrain -= 0.3;
+    player.sanity = Math.max(0, Math.min(player.maxSanity, player.sanity - Math.max(0, sanityDrain)));
+  }
+
+  // Sanity effects
+  if (player.sanity < 30 && frameCount % 600 === 0) {
+    addMessage(player.sanity < 15 ? '...something is watching...' : 'You feel uneasy...', PAL.purple);
+  }
+
+  // NPC interaction
+  if (justPressed('f') || justPressed('F')) {
+    for (const n of npcs) {
+      if (Math.abs(n.x - player.x) + Math.abs(n.y - player.y) <= 2) {
+        const dialogue = n.dialogues.find(d => d.trust === n.trust);
+        if (dialogue) {
+          showDialogue(dialogue.text);
+          if (n.trust < n.dialogues.length - 1) n.trust++;
+          player.sanity = Math.min(player.maxSanity, player.sanity + 10);
+        }
+      }
+    }
   }
 
   // Day tracking
@@ -1249,6 +1763,46 @@ function updatePlayer() {
       }
     }
   }
+
+  // Weather update
+  if (weather.timer <= 0) {
+    const types = ['clear', 'clear', 'clear', 'rain', 'rain', 'fog', 'snow', 'thunderstorm'];
+    weather.type = types[Math.floor(Math.random() * types.length)];
+    weather.intensity = 0.3 + Math.random() * 0.7;
+    weather.timer = 1800 + Math.floor(Math.random() * 3600); // 30s-90s
+  }
+  weather.timer--;
+  if (weather.lightning > 0) weather.lightning--;
+
+  // Thunderstorm lightning
+  if (weather.type === 'thunderstorm' && Math.random() < 0.002) {
+    weather.lightning = 8;
+    sfx_emp();
+    // EMP effect on nearby NEXUS during thunder
+    for (const e of enemies) {
+      if (e.alive && Math.abs(e.x - player.x) + Math.abs(e.y - player.y) < 15) {
+        e.stunTimer = Math.max(e.stunTimer, 30);
+      }
+    }
+  }
+
+  // Snow slows movement
+  if (weather.type === 'snow' || (map[player.y] && map[player.y][player.x] === T.SNOW)) {
+    player.moveTimer = Math.max(player.moveTimer, 2); // slight slow
+  }
+
+  // Swamp slows movement
+  if (map[player.y] && map[player.y][player.x] === T.SWAMP) {
+    player.moveTimer = Math.max(player.moveTimer, 3);
+  }
+
+  // Survive mission tracking
+  missions.forEach(m => {
+    if (m.status === 'active' && m.type === 'survive') {
+      m.current = player.daysSurvived;
+      if (m.current >= m.needed) completeMission(m);
+    }
+  });
 
   // Death check
   if (player.hp <= 0) {
@@ -1280,15 +1834,32 @@ function updateEnemies() {
     if (isNightTime()) detectRange += 2;
     if (player.cloakTimer > 0) detectRange = Math.floor(detectRange / 3);
     if (player.equipped.utility === 'jammer') detectRange -= 2;
+    // Weather affects detection
+    if (weather.type === 'rain' || weather.type === 'thunderstorm') detectRange -= 2;
+    if (weather.type === 'fog') detectRange = Math.floor(detectRange * 0.6);
+    if (weather.type === 'snow') detectRange -= 1;
+    detectRange = Math.max(1, detectRange);
 
     // Detection
     if (dist <= detectRange) {
       e.alertTimer = 180;
       e.detected = true;
+      // Watchers alert all nearby enemies
+      if (t.alerts) {
+        for (const other of enemies) {
+          if (other !== e && other.alive && Math.abs(other.x - e.x) + Math.abs(other.y - e.y) < 20) {
+            other.alertTimer = Math.max(other.alertTimer, 120);
+            other.detected = true;
+          }
+        }
+      }
     } else {
       if (e.alertTimer > 0) e.alertTimer--;
       if (e.alertTimer <= 0) e.detected = false;
     }
+
+    // Stationary enemies don't move
+    if (t.behavior === 'stationary' || t.speed === 0) continue;
 
     const moveSpeed = t.speed === 2 ? 10 : (t.speed === 1.5 ? 12 : 15);
 
@@ -1492,11 +2063,88 @@ function drawGame() {
     ctx.fillStyle = 'rgba(5, 5, 30, ' + alpha + ')';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
 
-    // Player light
-    const gradient = ctx.createRadialGradient(px + 8, py + 8, 0, px + 8, py + 8, 48);
-    gradient.addColorStop(0, 'rgba(5, 5, 30, 0)');
-    gradient.addColorStop(1, 'rgba(5, 5, 30, ' + alpha * 0.5 + ')');
-    // Actually, just lighten around player by clearing the overlay
+    // Player light circle (clear overlay in radius)
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    const grad = ctx.createRadialGradient(px + 8, py + 8, 0, px + 8, py + 8, 56);
+    grad.addColorStop(0, 'rgba(0,0,0,0.4)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(px - 50, py - 50, 116, 116);
+    ctx.restore();
+  }
+
+  // Weather rendering
+  if (weather.type === 'rain' || weather.type === 'thunderstorm') {
+    ctx.globalAlpha = 0.3 * weather.intensity;
+    for (let i = 0; i < 40 * weather.intensity; i++) {
+      const rx = Math.random() * CANVAS_W;
+      const ry = (Math.random() * CANVAS_H * 1.2 + frameCount * 4) % (CANVAS_H - 48);
+      ctx.fillStyle = '#8888cc';
+      ctx.fillRect(rx, ry, 1, 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (weather.type === 'snow') {
+    ctx.globalAlpha = 0.6;
+    for (let i = 0; i < 30 * weather.intensity; i++) {
+      const sx2 = (Math.sin(i * 73 + frameCount * 0.01) * CANVAS_W + frameCount * 0.3) % CANVAS_W;
+      const sy2 = (i * 37 + frameCount * 0.8) % (CANVAS_H - 48);
+      ctx.fillStyle = '#eef';
+      ctx.fillRect(sx2, sy2, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (weather.type === 'fog') {
+    ctx.fillStyle = 'rgba(180, 180, 200, ' + (0.25 * weather.intensity) + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+  }
+  if (weather.lightning > 0) {
+    ctx.fillStyle = 'rgba(255, 255, 255, ' + (weather.lightning / 8 * 0.5) + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+  }
+
+  // Sanity visual effects
+  if (player.sanity < 40) {
+    const sanityAlpha = (40 - player.sanity) / 40 * 0.3;
+    // Vignette
+    ctx.fillStyle = 'rgba(40, 0, 60, ' + sanityAlpha + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+    // Screen distortion - color shift
+    if (player.sanity < 20 && frameCount % 120 < 5) {
+      ctx.fillStyle = 'rgba(100, 0, 100, 0.15)';
+      ctx.fillRect(0, Math.random() * CANVAS_H, CANVAS_W, 3);
+    }
+  }
+
+  // Low HP vignette
+  if (player.hp < player.maxHp * 0.3) {
+    const hpAlpha = (1 - player.hp / (player.maxHp * 0.3)) * 0.3;
+    ctx.fillStyle = 'rgba(100, 0, 0, ' + hpAlpha + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+  }
+
+  // Draw NPCs
+  for (const n of npcs) {
+    const nsx = (n.x - camera.x) * TILE;
+    const nsy = (n.y - camera.y) * TILE;
+    if (nsx >= -TILE && nsx < CANVAS_W + TILE && nsy >= -TILE && nsy < CANVAS_H + TILE) {
+      if (explored[n.y] && explored[n.y][n.x]) {
+        // NPC sprite
+        drawRect(nsx + 4, nsy + 4, 8, 10, '#4a6a2a');
+        drawRect(nsx + 5, nsy + 1, 6, 5, PAL.skin);
+        drawRect(nsx + 6, nsy + 3, 2, 2, PAL.black);
+        drawRect(nsx + 9, nsy + 3, 2, 2, PAL.black);
+        drawRect(nsx + 4, nsy + 13, 3, 3, PAL.darkbrown);
+        drawRect(nsx + 9, nsy + 13, 3, 3, PAL.darkbrown);
+        // Name tag
+        drawText(n.name, nsx + 8, nsy - 2, PAL.lightgreen, 6, 'center');
+        // Interaction prompt
+        if (Math.abs(n.x - player.x) + Math.abs(n.y - player.y) <= 2) {
+          drawText('[F] Talk', nsx + 8, nsy - 10, PAL.yellow, 6, 'center');
+        }
+      }
+    }
   }
 
   // Messages
@@ -1544,17 +2192,23 @@ function drawHUD() {
   drawRect(150, hy + 14, 40, 5, PAL.darkgray);
   drawRect(150, hy + 14, Math.floor(40 * player.xp / player.xpNeeded), 5, PAL.cyan);
 
-  // Day/time
+  // Sanity
+  drawText('SN', 150, hy + 10, PAL.purple, 7);
+  drawRect(165, hy + 4, 30, 6, '#220033');
+  drawRect(165, hy + 4, Math.floor(30 * player.sanity / player.maxSanity), 6, PAL.purple);
+
+  // Day/time/weather
   const timeStr = isNightTime() ? 'NIGHT' : 'DAY';
   const timeCol = isNightTime() ? PAL.purple : PAL.yellow;
-  drawText('Day ' + dayCount + ' ' + timeStr, 200, hy + 10, timeCol, 7);
-  drawText('Kills: ' + player.kills, 200, hy + 20, PAL.white, 7);
+  const weatherIcons = { clear: '', rain: ' Rain', snow: ' Snow', fog: ' Fog', thunderstorm: ' Storm' };
+  drawText('Day ' + dayCount + ' ' + timeStr + (weatherIcons[weather.type] || ''), 205, hy + 10, timeCol, 7);
+  drawText('Kills: ' + player.kills, 205, hy + 20, PAL.white, 7);
 
   // Minimap
   drawMinimap(CANVAS_W - 52, hy + 2, 50, 44);
 
   // Controls hint
-  drawText('[I]nv [T]ech [C]har [M]issions [Space]Attack', 4, hy + 32, PAL.gray, 6);
+  drawText('[I]nv [T]ech [C]har [M]issions [Space]Atk [F]Talk', 4, hy + 32, PAL.gray, 6);
   // Ability hints
   const abilLine = hy + 42;
   if (player.abilities.emp) drawText('[1]EMP' + (player.empCooldown > 0 ? '(' + Math.ceil(player.empCooldown/60) + 's)' : ''), 4, abilLine, player.empCooldown > 0 ? PAL.gray : PAL.cyan, 6);
@@ -1818,6 +2472,8 @@ function drawCharStats() {
     { name: 'Perception', key: 'perception', val: player.perception, boost: () => { player.perception += 1; } },
     { name: 'Tech Skill', key: 'techSkill', val: player.techSkill, boost: () => { player.techSkill += 1; if (player.techSkill >= 3) player.abilities.emp = true; if (player.techSkill >= 5) player.abilities.hack = true; if (player.techSkill >= 7) player.abilities.shield = true; } },
     { name: 'Stealth', key: 'stealth', val: player.stealth, boost: () => { player.stealth += 1; } },
+    { name: 'Strength', key: 'strength', val: player.strength, boost: () => { player.strength += 1; } },
+    { name: 'Endurance', key: 'endurance', val: player.endurance, boost: () => { player.endurance += 1; } },
   ];
 
   drawText('Level: ' + player.level + '   XP: ' + player.xp + '/' + player.xpNeeded, 20, 50, PAL.yellow, 8);
@@ -1985,7 +2641,7 @@ function saveGame() {
     enemies: enemies.filter(e => e.alive),
     missions, completedMissions, storyProgress,
     timeOfDay, dayCount, frameCount,
-    seed
+    seed, weather, npcs
   };
   try {
     localStorage.setItem('singularity_save', JSON.stringify(save));
@@ -2014,6 +2670,8 @@ function loadGame() {
     dayCount = save.dayCount;
     frameCount = save.frameCount;
     seed = save.seed;
+    if (save.weather) weather = save.weather;
+    if (save.npcs) npcs = save.npcs;
     gameState = 'playing';
     addMessage('Game loaded!', PAL.lightgreen);
     return true;
