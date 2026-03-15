@@ -2639,6 +2639,16 @@ function updatePlayer() {
     player.moveTimer = Math.max(player.moveTimer, 3);
   }
 
+  // NEXUS floor tiles drain sanity
+  if (map[player.y] && map[player.y][player.x] === T.FLOOR) {
+    // Check if near NEXUS outpost (within a certain area)
+    const nearOutpost = Math.abs(player.x - 230) + Math.abs(player.y - 230) < 15 ||
+                        Math.abs(player.x - 250) + Math.abs(player.y - 140) < 15;
+    if (nearOutpost && frameCount % 60 === 0) {
+      player.sanity = Math.max(0, player.sanity - 1);
+    }
+  }
+
   // Bridge/shallow water - drinking opportunity
   if (map[player.y] && (map[player.y][player.x] === T.BRIDGE)) {
     if (justPressed('f') || justPressed('F')) {
