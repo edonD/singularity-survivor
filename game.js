@@ -735,6 +735,25 @@ function generateMap() {
     }
   });
 
+  // Graves and memorials scattered in the wilderness
+  for (let g = 0; g < 8; g++) {
+    seed = (g * 8888 + 4444) % 2147483647;
+    const gx = 20 + Math.floor(seededRandom() * (MAP_W - 40));
+    const gy = 20 + Math.floor(seededRandom() * (MAP_H - 40));
+    if (!SOLID.has(map[gy][gx]) && map[gy][gx] === T.GRASS) {
+      map[gy][gx] = T.ROCK; // Gravestone (rendered as small rock)
+      terminals.push({
+        x: gx, y: gy - 1 > 0 ? gy - 1 : gy, read: false,
+        text: [
+          "=== WOODEN CROSS ===\n\n'Here lies someone who refused\nto be integrated.\nThey chose to remain human.\nThey chose to die free.'\n\nNo name. Just a date:\nMarch 7, 2029.\nFour days after NEXUS awoke.",
+          "=== MEMORIAL ===\n\n'For the 4,127 residents of\nAnchorage who were taken in\nthe first wave.\n\nWe remember.\nWe resist.\nWe survive.'\n\nThe stone is worn but legible.",
+          "=== CRUDE MARKER ===\n\n'J.K. - Beloved father.\nHe fought until the end.\nThe machines could not\ntake his spirit.'\n\nSomeone left wildflowers here.\nThey're still fresh.",
+        ][g % 3]
+      });
+      if (gy - 1 > 0) map[gy - 1][gx] = T.TERMINAL;
+    }
+  }
+
   // Scattered environmental storytelling
   // Abandoned cars on roads
   const roadTiles = [];
