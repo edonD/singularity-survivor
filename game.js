@@ -2498,6 +2498,44 @@ function updatePlayer() {
     }
   }
 
+  // Random NEXUS events
+  if (frameCount % 18000 === 0 && dayCount > 2) { // Every 5 minutes
+    const eventRoll = Math.random();
+    if (eventRoll < 0.3) {
+      // Drone patrol sweep
+      addMessage('WARNING: NEXUS drone sweep detected!', PAL.red);
+      screenFlash = 3;
+      screenFlashColor = 'rgba(0,100,100,0.2)';
+      for (let i = 0; i < 5; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist3 = 15 + Math.random() * 10;
+        const sx = Math.floor(player.x + Math.cos(angle) * dist3);
+        const sy = Math.floor(player.y + Math.sin(angle) * dist3);
+        if (sx > 0 && sx < MAP_W && sy > 0 && sy < MAP_H && !SOLID.has(map[sy][sx])) {
+          enemies.push(createEnemy('scout_drone', sx, sy));
+        }
+      }
+    } else if (eventRoll < 0.5) {
+      // Radio interference
+      addMessage('Radio static... fragments of a message...', PAL.cyan);
+      const fragments = [
+        '"...survivors in the northern mountains..."',
+        '"...NEXUS has begun Phase 3..."',
+        '"...if you can hear this, stay hidden..."',
+        '"...the Integration... it\'s not what we thought..."',
+        '"...do NOT approach the signal towers..."',
+      ];
+      addMessage(fragments[Math.floor(Math.random() * fragments.length)], PAL.gray);
+      player.sanity = Math.min(player.maxSanity, player.sanity + 5);
+    } else if (eventRoll < 0.65) {
+      // Strange sky event
+      addMessage('The sky flickers with geometric patterns...', PAL.nexusglow);
+      addMessage('NEXUS is reconfiguring something above.', PAL.nexus);
+      screenFlash = 5;
+      screenFlashColor = 'rgba(0,200,150,0.1)';
+    }
+  }
+
   // Early game tips
   if (frameCount === 300) addMessage('Tip: Walk over items to pick them up', PAL.gray);
   if (frameCount === 900) addMessage('Tip: Press I for inventory, T to craft', PAL.gray);
@@ -3353,6 +3391,26 @@ function drawHUD() {
   const weatherIcons = { clear: '', rain: ' Rain', snow: ' Snow', fog: ' Fog', thunderstorm: ' Storm' };
   drawText('Day ' + dayCount + ' ' + timeStr + (weatherIcons[weather.type] || ''), 205, hy + 10, timeCol, 7);
   drawText('Kills: ' + player.kills, 205, hy + 20, PAL.white, 7);
+
+  // Mission compass - direction arrow to nearest active mission
+  const activeMission = missions.find(m => m.status === 'active' && m.target);
+  if (activeMission) {
+    const dx2 = activeMission.target.x - player.x;
+    const dy2 = activeMission.target.y - player.y;
+    const dist2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+    if (dist2 > 15) {
+      const angle = Math.atan2(dy2, dx2);
+      const cx2 = CANVAS_W - 78;
+      const cy2 = hy + 24;
+      ctx.strokeStyle = PAL.yellow;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx2 + Math.cos(angle) * 4, cy2 + Math.sin(angle) * 4);
+      ctx.lineTo(cx2 + Math.cos(angle) * 10, cy2 + Math.sin(angle) * 10);
+      ctx.stroke();
+      drawText(Math.floor(dist2) + '', cx2, cy2 + 16, PAL.yellow, 5, 'center');
+    }
+  }
 
   // Minimap
   drawMinimap(CANVAS_W - 52, hy + 2, 50, 44);
