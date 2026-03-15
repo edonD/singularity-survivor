@@ -2326,7 +2326,14 @@ function updatePlayer() {
         }
       }
 
-      // Forage from bushes (Scavenger perk increases chance)
+      // Secret discovery: find ruins_floor tiles deep in burned biome
+  if (map[player.y] && map[player.y][player.x] === T.RUINS_FLOOR && !player._foundRuins) {
+    player._foundRuins = true;
+    addXP(30);
+    addMessage('You found ruins of the old world...', PAL.gray);
+  }
+
+  // Forage from bushes (Scavenger perk increases chance)
       const forageChance = player.perks.includes('scavenger') ? 0.25 : 0.15;
       if (map[player.y][player.x] === T.BUSH && Math.random() < forageChance) {
         if (addItem('berries')) {
