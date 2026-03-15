@@ -57,14 +57,15 @@ const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let audioCtx = null;
 function ensureAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
 
-function playSound(freq, dur, type = 'square', vol = 0.15) {
+function playSound(freq, dur, type = 'square', vol = 0.15, category = 'sfx') {
   ensureAudio();
+  const volMult = category === 'music' ? settings.musicVol : (category === 'ambient' ? settings.ambientVol : settings.sfxVol);
   try {
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = type;
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol * volMult, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -240,6 +241,16 @@ let temperature = 20; // celsius, affects player
 let screenShake = 0;
 let screenFlash = 0;
 let screenFlashColor = 'white';
+
+// --- SETTINGS ---
+let settings = {
+  musicVol: 0.5,
+  sfxVol: 0.8,
+  ambientVol: 0.5,
+  scanlines: false,
+  textSpeed: 1,
+  minimapSize: 1, // 0=off, 1=normal, 2=large
+};
 
 // --- ANIMALS ---
 let animals = [];
@@ -2854,6 +2865,16 @@ function drawGame() {
     screenFlash--;
   }
 
+  // Scanline overlay (optional)
+  if (settings.scanlines) {
+    ctx.globalAlpha = 0.04;
+    for (let sly = 0; sly < CANVAS_H - 48; sly += 2) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, sly, CANVAS_W, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // HUD
   drawHUD();
 }
@@ -3499,12 +3520,37 @@ function drawFullMap() {
 
 function drawPaused() {
   drawGame();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  drawText('PAUSED', CANVAS_W / 2, CANVAS_H / 2 - 20, PAL.white, 16, 'center');
-  drawText('[P] Resume', CANVAS_W / 2, CANVAS_H / 2 + 10, PAL.gray, 9, 'center');
-  drawText('[S] Save Game', CANVAS_W / 2, CANVAS_H / 2 + 28, PAL.gray, 9, 'center');
-  drawText('[Q] Quit to Title', CANVAS_W / 2, CANVAS_H / 2 + 46, PAL.gray, 9, 'center');
+  drawText('PAUSED', CANVAS_W / 2, 60, PAL.white, 16, 'center');
+
+  drawText('[P/Esc] Resume', CANVAS_W / 2, 100, PAL.gray, 9, 'center');
+  drawText('[S] Save Game', CANVAS_W / 2, 118, PAL.gray, 9, 'center');
+  drawText('[Q] Quit to Title', CANVAS_W / 2, 136, PAL.gray, 9, 'center');
+
+  // Settings
+  drawText('--- Settings ---', CANVAS_W / 2, 170, PAL.nexus, 9, 'center');
+
+  const volBar = (val) => {
+    const filled = Math.floor(val * 10);
+    return '[' + '#'.repeat(filled) + '-'.repeat(10 - filled) + ']';
+  };
+
+  drawText('Music: ' + volBar(settings.musicVol) + '  [1/2]', 40, 195, PAL.white, 8);
+  drawText('SFX:   ' + volBar(settings.sfxVol) + '  [3/4]', 40, 212, PAL.white, 8);
+  drawText('Ambient:' + volBar(settings.ambientVol) + ' [5/6]', 40, 229, PAL.white, 8);
+  drawText('Scanlines: ' + (settings.scanlines ? 'ON' : 'OFF') + '  [7]', 40, 246, PAL.white, 8);
+
+  // Handle settings keys
+  if (justPressed('1')) settings.musicVol = Math.max(0, settings.musicVol - 0.1);
+  if (justPressed('2')) settings.musicVol = Math.min(1, settings.musicVol + 0.1);
+  if (justPressed('3')) settings.sfxVol = Math.max(0, settings.sfxVol - 0.1);
+  if (justPressed('4')) settings.sfxVol = Math.min(1, settings.sfxVol + 0.1);
+  if (justPressed('5')) settings.ambientVol = Math.max(0, settings.ambientVol - 0.1);
+  if (justPressed('6')) settings.ambientVol = Math.min(1, settings.ambientVol + 0.1);
+  if (justPressed('7')) settings.scanlines = !settings.scanlines;
+
+  drawText('Day ' + dayCount + ' | Level ' + player.level + ' | Kills ' + player.kills, CANVAS_W / 2, 280, PAL.darkgray, 7, 'center');
 }
 
 function drawGameOver() {
