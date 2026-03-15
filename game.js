@@ -2594,6 +2594,20 @@ function updatePlayer() {
     }
   }
 
+  // Track exploration percentage
+  if (frameCount % 3600 === 0) {
+    let exploredCount = 0;
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        if (explored[y][x]) exploredCount++;
+      }
+    }
+    const pct = Math.floor(exploredCount / (MAP_W * MAP_H) * 100);
+    if (pct >= 25 && !player._explore25) { player._explore25 = true; addXP(100); addMessage('25% of the map explored! +100 XP', PAL.yellow); }
+    if (pct >= 50 && !player._explore50) { player._explore50 = true; addXP(200); addMessage('50% explored! You know this land. +200 XP', PAL.yellow); }
+    if (pct >= 75 && !player._explore75) { player._explore75 = true; addXP(300); addMessage('75% explored! Few corners remain hidden. +300 XP', PAL.yellow); }
+  }
+
   // Random NEXUS events
   if (frameCount % 18000 === 0 && dayCount > 2) { // Every 5 minutes
     const eventRoll = Math.random();
