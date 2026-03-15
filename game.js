@@ -4480,8 +4480,9 @@ function loadGame() {
 // --- MAIN LOOP ---
 function update() {
   if (gameState === 'title') {
-    playTitleMusic();
+    if (audioCtx) playTitleMusic();
     if (justPressed('Enter')) {
+      ensureAudio();
       generateMap();
       gameState = 'playing';
       dialogueQueue = [
