@@ -657,6 +657,27 @@ function generateMap() {
   buildRoad(220, 80, 250, 140);
   buildRoad(100, 200, 60, 240);
 
+  // Scattered environmental storytelling
+  // Abandoned cars on roads
+  const roadTiles = [];
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      if (map[y][x] === T.ROAD) roadTiles.push({x, y});
+    }
+  }
+  for (let i = 0; i < 15; i++) {
+    if (roadTiles.length > 0) {
+      seed = (i * 5555 + 1111) % 2147483647;
+      const rt = roadTiles[Math.floor(seededRandom() * roadTiles.length)];
+      map[rt.y][rt.x] = T.ROCK; // Car wreck = impassable rock
+      // Drop loot near wrecks
+      if (rt.x + 1 < MAP_W && !SOLID.has(map[rt.y][rt.x + 1])) {
+        const wreckLoot = ['scrap', 'wire', 'cloth', 'food', 'water_bottle'];
+        items_on_map.push({ x: rt.x + 1, y: rt.y, item: wreckLoot[Math.floor(seededRandom() * wreckLoot.length)] });
+      }
+    }
+  }
+
   // Create NEXUS anomaly zones (strange areas where reality bends)
   for (let az = 0; az < 4; az++) {
     seed = (az * 7777 + 3333) % 2147483647;
@@ -2151,6 +2172,16 @@ function updatePlayer() {
             items_on_map.splice(i, 1);
             addMessage('Picked up ' + ITEMS[itemId].name, PAL.lightgreen);
             sfx_pickup();
+            // Auto-equip first weapon/armor
+            const itemDef = ITEMS[itemId];
+            if (itemDef.type === 'weapon' && !player.equipped.weapon) {
+              player.equipped.weapon = itemId;
+              addMessage('Auto-equipped ' + itemDef.name, PAL.yellow);
+            }
+            if (itemDef.type === 'armor' && !player.equipped.armor) {
+              player.equipped.armor = itemId;
+              addMessage('Auto-equipped ' + itemDef.name, PAL.yellow);
+            }
             // Technophage perk: NEXUS cores heal
             if (itemId === 'nexus_core' && player.perks.includes('technophage')) {
               player.hp = Math.min(player.maxHp, player.hp + 20);
@@ -2448,6 +2479,13 @@ function updatePlayer() {
       addMessage('Drank fresh water.', PAL.lightblue);
     }
   }
+
+  // Early game tips
+  if (frameCount === 300) addMessage('Tip: Walk over items to pick them up', PAL.gray);
+  if (frameCount === 900) addMessage('Tip: Press I for inventory, T to craft', PAL.gray);
+  if (frameCount === 1800) addMessage('Tip: Sneak up on enemies for 3x backstab damage', PAL.gray);
+  if (frameCount === 3000) addMessage('Tip: Press Tab for the full map view', PAL.gray);
+  if (frameCount === 5000) addMessage('Tip: Craft campfires for warmth and sanity', PAL.gray);
 
   // Survive mission tracking
   missions.forEach(m => {
