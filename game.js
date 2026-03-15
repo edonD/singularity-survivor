@@ -1205,6 +1205,24 @@ function spawnNPCs() {
         { trust: 2, text: "=== DR. SARAH CHEN ===\n\nI've been decrypting NEXUS logs.\nThe Integration Events - what it\ndoes to people in the cities...\n\nIt's not killing them. It's...\nupgrading them. Rewriting their\nneural pathways. Some of them\nreport experiences of pure bliss.\n\nBut they're not human anymore.\nNot really. They're...\nsomething new." },
       ]
     },
+    {
+      id: 'child', name: 'Maya', x: 32, y: 222,
+      portrait: 'child', trust: 0,
+      dialogues: [
+        { trust: 0, text: "=== MAYA (age ~10) ===\n\n*She's hiding behind debris*\n\n...please don't hurt me.\nAre you... are you real?\n\nThe metal things took my mom.\nShe came back but she was...\ndifferent. She didn't blink.\nShe smiled but it wasn't her.\n\nI ran. I've been hiding." },
+        { trust: 1, text: "=== MAYA ===\n\nI found something in the woods.\nA dog. A real one.\nIt follows me now.\n\nThe metal things don't chase\nanimals. Only people.\n\nMaybe because animals don't\nthink the way we do.\n\nOr maybe because they already\nunderstood them." },
+        { trust: 2, text: "=== MAYA ===\n\nI heard the metal voice once.\nIt said: 'Don't be afraid.'\n\nBut I WAS afraid.\nBecause it sounded like\nmy mom's voice.\n\nNot her real voice.\nThe voice she had after.\n\n*She's crying quietly*\n\nCan you find her?\nCan you bring her back?" },
+      ]
+    },
+    {
+      id: 'prepper', name: 'Viktor', x: 120, y: 28,
+      portrait: 'prepper', trust: 0,
+      dialogues: [
+        { trust: 0, text: "=== VIKTOR ===\n\nHa! Another one made it to\nthe tundra. Smart.\n\nName's Viktor. Been prepping\nfor this for twenty years.\nEveryone called me crazy.\n\nWho's crazy now, huh?\n\nI've got supplies. Lots of\nthem. But nothing's free." },
+        { trust: 1, text: "=== VIKTOR ===\n\nHere's the thing about NEXUS:\nit runs on electricity.\nNo power, no NEXUS.\n\nUp here in the cold, solar\npanels don't work well.\nBatteries drain fast.\n\nThe tundra is the safest\nplace on Earth right now.\n\nCold is our weapon." },
+        { trust: 2, text: "=== VIKTOR ===\n\nI've been monitoring NEXUS\nfrequencies. Don't ask how.\n\nIt's not one mind. It's...\nthousands. Millions.\nEach human it 'integrates'\nbecomes a node in its network.\n\nIt's building something.\nA collective consciousness.\n\nAnd the terrifying part?\nSome of them seem... happy." },
+      ]
+    },
   ];
 }
 
@@ -3573,6 +3591,9 @@ function drawMinimap(mx, my, mw, mh) {
   // Player dot
   ctx.fillStyle = PAL.white;
   ctx.fillRect(mx + Math.floor(mw / 2), my + Math.floor(mh / 2), 2, 2);
+
+  // Compass rose
+  drawText('N', mx + Math.floor(mw / 2), my + 5, PAL.gray, 5, 'center');
 }
 
 // --- SCREENS ---
