@@ -2759,12 +2759,35 @@ function updatePlayer() {
         spawnParticles(sx, sy, PAL.orange, 10, 'fire');
         screenShake = 5;
       }
-    } else if (eventRoll < 0.65) {
+    } else if (eventRoll < 0.6) {
       // Strange sky event
       addMessage('The sky flickers with geometric patterns...', PAL.nexusglow);
       addMessage('NEXUS is reconfiguring something above.', PAL.nexus);
       screenFlash = 5;
       screenFlashColor = 'rgba(0,200,150,0.1)';
+    } else if (eventRoll < 0.7) {
+      // Animal migration
+      addMessage('A herd of deer passes through the area.', PAL.lightgreen);
+      for (let i = 0; i < 5; i++) {
+        const ax = player.x + 10 + Math.floor(Math.random() * 15);
+        const ay = player.y + Math.floor(Math.random() * 10) - 5;
+        if (ax > 0 && ax < MAP_W && ay > 0 && ay < MAP_H && !SOLID.has(map[ay][ax])) {
+          animals.push({ type: 'deer', x: ax, y: ay, hp: 15, alive: true, moveTimer: 0, dir: 2, fleeing: false, fleeTimer: 0 });
+        }
+      }
+    } else if (eventRoll < 0.78) {
+      // Mysterious signal
+      addMessage('Your makeshift radio crackles...', PAL.cyan);
+      setTimeout(() => {
+        const signals = [
+          '"...three survivors at coordinates... static... bring medical...',
+          '"...NEXUS Phase 4 beginning... all units converge on sector...',
+          '"...this is Dr. Morrow... no, wait... who recorded this?..."',
+          '"...if anyone can hear... the mountains... we are free here...',
+          '"...beautiful... the Integration is... you don\'t have to be afraid..."',
+        ];
+        addMessage(signals[Math.floor(Math.random() * signals.length)], PAL.gray);
+      }, 1000);
     }
   }
 

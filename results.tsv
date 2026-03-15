@@ -39,3 +39,4 @@ cc11607	12	9	80	keep	Enhanced pause screen with terminals/items/missions progres
 fc44d46	12	9	85	keep	Mimic ambush fix - stays disguised until player is within 2 tiles
 37b71d9	12	9	85	keep	Scavenger perk enhances foraging (25%), more perk synergy
 bfb787d	12	9	85	keep	Fixed hacking trigger, randomized hack rewards (5 possible items)
+fc179ae	12	9	85	keep	Ruins discovery XP, title melody reset fix, 4,680 LOC
