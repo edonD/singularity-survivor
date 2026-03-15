@@ -2326,8 +2326,9 @@ function updatePlayer() {
         }
       }
 
-      // Forage from bushes
-      if (map[player.y][player.x] === T.BUSH && Math.random() < 0.15) {
+      // Forage from bushes (Scavenger perk increases chance)
+      const forageChance = player.perks.includes('scavenger') ? 0.25 : 0.15;
+      if (map[player.y][player.x] === T.BUSH && Math.random() < forageChance) {
         if (addItem('berries')) {
           addMessage('Found wild berries!', PAL.lightgreen);
         }
