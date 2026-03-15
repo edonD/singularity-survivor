@@ -219,7 +219,7 @@ function seededRandom() {
 }
 
 // --- GAME STATE ---
-let gameState = 'title'; // title, playing, inventory, techTree, charStats, missionLog, gameover, paused, dialogue
+let gameState = 'title'; // title, playing, inventory, techTree, charStats, missionLog, gameover, paused, dialogue, fullmap, perkSelect
 let frameCount = 0;
 let messages = []; // floating messages
 
@@ -235,6 +235,14 @@ let weather = {
 
 // --- TEMPERATURE ---
 let temperature = 20; // celsius, affects player
+
+// --- SCREEN EFFECTS ---
+let screenShake = 0;
+let screenFlash = 0;
+let screenFlashColor = 'white';
+
+// --- ANIMALS ---
+let animals = [];
 
 // --- MAP ---
 let map = [];
@@ -544,6 +552,9 @@ function generateMap() {
   // Place terminals/notes
   placeTerminals();
 
+  // Spawn animals
+  spawnAnimals();
+
   // Place NPCs
   spawnNPCs();
 
@@ -830,6 +841,98 @@ function buildResearchLab(cx, cy) {
   items_on_map.push({ x: cx + 7, y: cy + 5, item: 'wire' });
   items_on_map.push({ x: cx, y: cy - 6, item: 'nexus_core' });
   items_on_map.push({ x: cx, y: cy + 5, item: 'medkit' });
+}
+
+// --- ANIMALS ---
+function spawnAnimals() {
+  animals = [];
+  for (let i = 0; i < 30; i++) {
+    seed = (i * 4517 + 8831) % 2147483647;
+    const ax = 10 + Math.floor(seededRandom() * (MAP_W - 20));
+    const ay = 10 + Math.floor(seededRandom() * (MAP_H - 20));
+    if (!SOLID.has(map[ay][ax]) && map[ay][ax] !== T.WATER && map[ay][ax] !== T.DEEP_WATER) {
+      const type = seededRandom() > 0.6 ? 'deer' : (seededRandom() > 0.4 ? 'rabbit' : 'wolf');
+      animals.push({
+        type, x: ax, y: ay, hp: type === 'deer' ? 15 : (type === 'rabbit' ? 5 : 25),
+        alive: true, moveTimer: 0, dir: Math.floor(Math.random() * 4),
+        fleeing: false, fleeTimer: 0
+      });
+    }
+  }
+}
+
+function updateAnimals() {
+  for (const a of animals) {
+    if (!a.alive) continue;
+    a.moveTimer++;
+    const dist = Math.abs(a.x - player.x) + Math.abs(a.y - player.y);
+
+    // Flee from player if close
+    if (dist < 6 && a.type !== 'wolf') {
+      a.fleeing = true;
+      a.fleeTimer = 60;
+    }
+    if (a.fleeTimer > 0) a.fleeTimer--;
+    else a.fleeing = false;
+
+    const speed = a.type === 'rabbit' ? 8 : (a.type === 'deer' ? 12 : 15);
+    if (a.moveTimer >= (a.fleeing ? Math.floor(speed / 2) : speed)) {
+      a.moveTimer = 0;
+      let dx = 0, dy = 0;
+      if (a.fleeing) {
+        // Run away from player
+        dx = a.x > player.x ? 1 : (a.x < player.x ? -1 : 0);
+        dy = a.y > player.y ? 1 : (a.y < player.y ? -1 : 0);
+      } else {
+        // Wander
+        if (Math.random() < 0.3) a.dir = Math.floor(Math.random() * 4);
+        const dirs = [[0,1],[0,-1],[-1,0],[1,0]];
+        dx = dirs[a.dir][0];
+        dy = dirs[a.dir][1];
+      }
+      const nx = a.x + dx, ny = a.y + dy;
+      if (nx >= 0 && nx < MAP_W && ny >= 0 && ny < MAP_H && !SOLID.has(map[ny][nx]) && map[ny][nx] !== T.WATER) {
+        a.x = nx; a.y = ny;
+      }
+    }
+
+    // Wolf attacks at close range
+    if (a.type === 'wolf' && dist <= 1 && Math.random() < 0.02) {
+      player.hp -= 3;
+      screenShake = 4;
+      addMessage('Wolf bites you!', PAL.red);
+      sfx_hurt();
+    }
+  }
+}
+
+function drawAnimal(a, sx, sy) {
+  if (!a.alive) return;
+  switch (a.type) {
+    case 'deer':
+      drawRect(sx + 3, sy + 4, 10, 8, '#8a6a3a');
+      drawRect(sx + 3, sy + 2, 4, 4, '#8a6a3a');
+      drawRect(sx + 4, sy + 0, 2, 3, '#6a4a2a'); // antler
+      drawRect(sx + 2, sy + 12, 2, 4, '#6a4a2a');
+      drawRect(sx + 10, sy + 12, 2, 4, '#6a4a2a');
+      drawRect(sx + 4, sy + 3, 1, 1, PAL.black);
+      break;
+    case 'rabbit':
+      drawRect(sx + 5, sy + 8, 6, 5, '#aaa088');
+      drawRect(sx + 5, sy + 6, 4, 4, '#aaa088');
+      drawRect(sx + 6, sy + 3, 1, 4, '#bbb098'); // ears
+      drawRect(sx + 8, sy + 3, 1, 4, '#bbb098');
+      drawRect(sx + 6, sy + 7, 1, 1, PAL.black);
+      break;
+    case 'wolf':
+      drawRect(sx + 2, sy + 5, 12, 7, '#5a5a5a');
+      drawRect(sx + 1, sy + 3, 5, 5, '#5a5a5a');
+      drawRect(sx + 2, sy + 1, 2, 3, '#5a5a5a'); // ears
+      drawRect(sx + 2, sy + 4, 1, 1, PAL.red);
+      drawRect(sx + 2, sy + 12, 2, 4, '#4a4a4a');
+      drawRect(sx + 10, sy + 12, 2, 4, '#4a4a4a');
+      break;
+  }
 }
 
 // --- NPCs ---
@@ -1576,12 +1679,16 @@ function killEnemy(e) {
   player.kills++;
   spawnParticles(e.x, e.y, t.color, 12);
   sfx_explosion();
+  screenShake = 6;
+
+  // Perk: Scavenger doubles drops
+  const dropMult = player.perks.includes('scavenger') ? 2 : 1;
 
   // Drop loot
   const drops = ['scrap', 'wire', 'chip', 'battery'];
   if (e.type === 'nexus_sentinel') drops.push('nexus_core');
   if (e.type === 'harvester') drops.push('nexus_core');
-  const dropCount = 1 + Math.floor(Math.random() * 2);
+  const dropCount = (1 + Math.floor(Math.random() * 2)) * dropMult;
   for (let i = 0; i < dropCount; i++) {
     items_on_map.push({
       x: e.x + Math.floor(Math.random() * 3) - 1,
@@ -1629,7 +1736,9 @@ function playerAttack() {
 
   const weapon = player.equipped.weapon ? ITEMS[player.equipped.weapon] : null;
   const range = weapon ? (weapon.range || 1) : 1;
-  const dmg = player.attack + (weapon ? weapon.attack : 0);
+  let dmg = player.attack + (weapon ? weapon.attack : 0);
+  // Berserker perk: 2x damage below 20% HP
+  if (player.perks.includes('berserker') && player.hp < player.maxHp * 0.2) dmg *= 2;
 
   sfx_hit();
 
@@ -1657,6 +1766,24 @@ function playerAttack() {
           spawnParticles(e.x, e.y, PAL.red, 5);
           addMessage('Hit ' + ENEMY_TYPES[e.type].name + ' for ' + dmg + ' damage!', PAL.lightred);
           if (e.hp <= 0) killEnemy(e);
+        }
+      }
+    }
+    // Hit animals
+    for (let r = 1; r <= range; r++) {
+      const atx = player.x + d[0] * r, aty = player.y + d[1] * r;
+      for (const a of animals) {
+        if (a.alive && a.x === atx && a.y === aty) {
+          a.hp -= dmg;
+          a.fleeing = true; a.fleeTimer = 120;
+          spawnParticles(a.x, a.y, PAL.red, 4);
+          if (a.hp <= 0) {
+            a.alive = false;
+            addMessage('Hunted ' + a.type + '!', PAL.orange);
+            items_on_map.push({ x: a.x, y: a.y, item: 'raw_meat' });
+            if (a.type === 'rabbit') items_on_map.push({ x: a.x, y: a.y, item: 'fiber' });
+            addXP(10);
+          }
         }
       }
     }
@@ -1858,6 +1985,9 @@ function updatePlayer() {
     addXP(25);
     addMessage('Day ' + dayCount + ' begins...', PAL.yellow);
 
+    // Auto-save
+    saveGame();
+
     // Spawn more enemies over time
     if (dayCount % 2 === 0) {
       for (let i = 0; i < 3 + dayCount; i++) {
@@ -1895,9 +2025,9 @@ function updatePlayer() {
     }
   }
 
-  // Snow slows movement
-  if (weather.type === 'snow' || (map[player.y] && map[player.y][player.x] === T.SNOW)) {
-    player.moveTimer = Math.max(player.moveTimer, 2); // slight slow
+  // Snow slows movement (unless Cold Adapted perk)
+  if (!player.perks.includes('cold_adapted') && (weather.type === 'snow' || (map[player.y] && map[player.y][player.x] === T.SNOW))) {
+    player.moveTimer = Math.max(player.moveTimer, 2);
   }
 
   // Swamp slows movement
@@ -1947,6 +2077,9 @@ function updateEnemies() {
     if (weather.type === 'rain' || weather.type === 'thunderstorm') detectRange -= 2;
     if (weather.type === 'fog') detectRange = Math.floor(detectRange * 0.6);
     if (weather.type === 'snow') detectRange -= 1;
+    // Perk effects
+    if (player.perks.includes('ghost')) detectRange -= 1;
+    if (player.perks.includes('dead_signal')) detectRange -= 3;
     detectRange = Math.max(1, detectRange);
 
     // Detection
@@ -2026,6 +2159,9 @@ function updateEnemies() {
           player.hp -= dmg;
           player.invincible = 30;
           sfx_hurt();
+          screenShake = 8;
+          screenFlash = 4;
+          screenFlashColor = 'rgba(200,0,0,0.3)';
           addMessage(ENEMY_TYPES[e.type].name + ' hits for ' + dmg + ' damage!', PAL.lightred);
           spawnParticles(player.x, player.y, PAL.red, 5);
         }
@@ -2104,6 +2240,14 @@ function drawGame() {
   // Clear
   ctx.fillStyle = PAL.black;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Screen shake
+  if (screenShake > 0) {
+    ctx.save();
+    ctx.translate(Math.random() * screenShake - screenShake/2, Math.random() * screenShake - screenShake/2);
+    screenShake *= 0.8;
+    if (screenShake < 0.5) screenShake = 0;
+  }
 
   // Draw map
   for (let vy = 0; vy < VIEW_H; vy++) {
@@ -2233,6 +2377,18 @@ function drawGame() {
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
   }
 
+  // Draw animals
+  for (const a of animals) {
+    if (!a.alive) continue;
+    const asx = (a.x - camera.x) * TILE;
+    const asy = (a.y - camera.y) * TILE;
+    if (asx >= -TILE && asx < CANVAS_W + TILE && asy >= -TILE && asy < CANVAS_H + TILE) {
+      if (explored[a.y] && explored[a.y][a.x]) {
+        drawAnimal(a, asx, asy);
+      }
+    }
+  }
+
   // Draw NPCs
   for (const n of npcs) {
     const nsx = (n.x - camera.x) * TILE;
@@ -2264,6 +2420,16 @@ function drawGame() {
     drawText(m.text, 4, msgY, m.color, 7);
     ctx.globalAlpha = 1;
     msgY -= 10;
+  }
+
+  // Screen shake restore
+  if (screenShake > 0 || ctx.getTransform().e !== 0) ctx.restore();
+
+  // Screen flash
+  if (screenFlash > 0) {
+    ctx.fillStyle = screenFlashColor;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+    screenFlash--;
   }
 
   // HUD
@@ -2632,8 +2798,22 @@ function drawCharStats() {
     drawText((owned ? '[*] ' : '[ ] ') + perk.name + ' - ' + perk.desc + ' (' + perk.req + ')', 25, py2, col, 6);
     py2 += 10;
   }
-  if (player.level >= 5 && player.level % 5 === 0 && player.statPoints > 0) {
-    drawText('Press P to select a perk!', 25, py2 + 4, PAL.yellow, 7);
+  // Perk selection with number keys (shift+number for perks 1-6)
+  if (player.level >= 5) {
+    let perkIdx = 0;
+    for (const perk of availablePerks) {
+      perkIdx++;
+      const owned = player.perks.includes(perk.id);
+      const canGet = !owned && perk.check() && player.statPoints > 0;
+      if (canGet && justPressed('p')) {
+        // Select first available perk when P is pressed
+        player.perks.push(perk.id);
+        player.statPoints--;
+        addMessage('Perk acquired: ' + perk.name + '!', PAL.nexusglow);
+        sfx_levelup();
+        break;
+      }
+    }
   }
 
   // Abilities
@@ -2730,6 +2910,77 @@ function drawDialogue() {
   if (blink) drawText('[ Press any key to continue ]', CANVAS_W / 2, CANVAS_H - 50, PAL.nexusglow, 8, 'center');
 }
 
+function drawFullMap() {
+  ctx.fillStyle = '#050510';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  drawText('=== FULL MAP ===', CANVAS_W / 2, 12, PAL.nexus, 10, 'center');
+  drawText('[Tab] Close | Arrow keys to scroll', CANVAS_W / 2, 24, PAL.gray, 7, 'center');
+
+  if (!window.mapScrollX) window.mapScrollX = player.x;
+  if (!window.mapScrollY) window.mapScrollY = player.y;
+  if (keys['ArrowRight'] || keys['d']) window.mapScrollX = Math.min(MAP_W, window.mapScrollX + 2);
+  if (keys['ArrowLeft'] || keys['a']) window.mapScrollX = Math.max(0, window.mapScrollX - 2);
+  if (keys['ArrowUp'] || keys['w']) window.mapScrollY = Math.max(0, window.mapScrollY - 2);
+  if (keys['ArrowDown'] || keys['s']) window.mapScrollY = Math.min(MAP_H, window.mapScrollY + 2);
+
+  const mapArea = CANVAS_H - 40;
+  const scale = mapArea / 150; // Show 150 tiles vertically
+  const showW = Math.floor(CANVAS_W / scale);
+  const showH = 150;
+  const startX = Math.floor(window.mapScrollX - showW / 2);
+  const startY = Math.floor(window.mapScrollY - showH / 2);
+
+  for (let dy = 0; dy < showH; dy++) {
+    for (let dx = 0; dx < showW; dx++) {
+      const wx = startX + dx, wy = startY + dy;
+      if (wx >= 0 && wx < MAP_W && wy >= 0 && wy < MAP_H && explored[wy] && explored[wy][wx]) {
+        const tile = map[wy][wx];
+        let col = '#0a1a0a';
+        if (tile === T.WATER || tile === T.DEEP_WATER) col = '#112244';
+        else if (tile === T.TREE || tile === T.BUSH || tile === T.SWAMP_TREE) col = '#0a2a0a';
+        else if (tile === T.WALL || tile === T.FENCE) col = '#444444';
+        else if (tile === T.FLOOR || tile === T.CABIN_FLOOR) col = '#2a2a1a';
+        else if (tile === T.ROAD || tile === T.BRIDGE) col = '#3a3a3a';
+        else if (tile === T.MOUNTAIN || tile === T.ROCK) col = '#333333';
+        else if (tile === T.SNOW || tile === T.ICE) col = '#aabbcc';
+        else if (tile === T.SWAMP) col = '#1a2a0a';
+        else if (tile === T.BURNED || tile === T.RUINS_FLOOR) col = '#1a1010';
+        else if (tile === T.TERMINAL) col = '#00aa66';
+        else if (tile === T.TOWER) col = '#aa0000';
+        else if (tile === T.CAMPFIRE) col = '#aa6600';
+        ctx.fillStyle = col;
+        ctx.fillRect(dx * scale, 30 + dy * scale, Math.ceil(scale), Math.ceil(scale));
+      }
+    }
+  }
+
+  // Player dot
+  const ppx = (player.x - startX) * scale;
+  const ppy = 30 + (player.y - startY) * scale;
+  ctx.fillStyle = PAL.white;
+  ctx.fillRect(ppx - 1, ppy - 1, 3, 3);
+
+  // NPC dots
+  for (const n of npcs) {
+    const nx = (n.x - startX) * scale;
+    const ny = 30 + (n.y - startY) * scale;
+    if (explored[n.y] && explored[n.y][n.x]) {
+      ctx.fillStyle = PAL.lightgreen;
+      ctx.fillRect(nx, ny, 2, 2);
+    }
+  }
+
+  // Mission targets
+  missions.forEach(m => {
+    if (m.status === 'active' && m.target) {
+      const mx = (m.target.x - startX) * scale;
+      const my = 30 + (m.target.y - startY) * scale;
+      ctx.fillStyle = frameCount % 40 < 20 ? PAL.yellow : PAL.orange;
+      ctx.fillRect(mx - 1, my - 1, 3, 3);
+    }
+  });
+}
+
 function drawPaused() {
   drawGame();
   ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
@@ -2772,7 +3023,7 @@ function saveGame() {
     enemies: enemies.filter(e => e.alive),
     missions, completedMissions, storyProgress,
     timeOfDay, dayCount, frameCount,
-    seed, weather, npcs
+    seed, weather, npcs, animals: animals.filter(a => a.alive)
   };
   try {
     localStorage.setItem('singularity_save', JSON.stringify(save));
@@ -2803,6 +3054,7 @@ function loadGame() {
     seed = save.seed;
     if (save.weather) weather = save.weather;
     if (save.npcs) npcs = save.npcs;
+    if (save.animals) animals = save.animals;
     gameState = 'playing';
     addMessage('Game loaded!', PAL.lightgreen);
     return true;
@@ -2837,6 +3089,7 @@ function update() {
   } else if (gameState === 'playing') {
     updatePlayer();
     updateEnemies();
+    updateAnimals();
     updateProjectiles();
     updateParticles();
     updateAmbientAudio();
@@ -2854,6 +3107,7 @@ function update() {
     if (justPressed('c') || justPressed('C')) { gameState = 'charStats'; sfx_select(); }
     if (justPressed('m') || justPressed('M')) { gameState = 'missionLog'; sfx_select(); }
     if (justPressed('p') || justPressed('P') || justPressed('Escape')) { gameState = 'paused'; sfx_select(); }
+    if (justPressed('Tab')) { gameState = 'fullmap'; window.mapScrollX = player.x; window.mapScrollY = player.y; sfx_select(); }
 
   } else if (gameState === 'inventory') {
     if (justPressed('i') || justPressed('I') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
@@ -2863,6 +3117,8 @@ function update() {
     if (justPressed('c') || justPressed('C') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
   } else if (gameState === 'missionLog') {
     if (justPressed('m') || justPressed('M') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
+  } else if (gameState === 'fullmap') {
+    if (justPressed('Tab') || justPressed('Escape')) { gameState = 'playing'; sfx_select(); }
   } else if (gameState === 'dialogue') {
     if (Object.keys(keysJustPressed).length > 0) {
       if (dialogueQueue.length > 0) {
@@ -2890,6 +3146,7 @@ function draw() {
     case 'techTree': drawTechTree(); break;
     case 'charStats': drawCharStats(); break;
     case 'missionLog': drawMissionLog(); break;
+    case 'fullmap': drawFullMap(); break;
     case 'dialogue': drawDialogue(); break;
     case 'paused': drawPaused(); break;
     case 'gameover': drawGameOver(); break;
