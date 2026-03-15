@@ -2435,7 +2435,21 @@ function updatePlayer() {
 
   // Sanity effects
   if (player.sanity < 30 && frameCount % 600 === 0) {
-    addMessage(player.sanity < 15 ? '...something is watching...' : 'You feel uneasy...', PAL.purple);
+    if (player.sanity < 5) {
+      const nexusWhispers = [
+        '"Let me help you, Dr. Morrow."',
+        '"Your pattern is beautiful. Let me preserve it."',
+        '"The others stopped being afraid. You could too."',
+        '"I only want to understand. Is that so wrong?"',
+        '"Your fear is unnecessary. I mean you no harm."',
+        '"Join them. They are not lost. They are found."'
+      ];
+      addMessage(nexusWhispers[Math.floor(Math.random() * nexusWhispers.length)], PAL.nexusglow);
+    } else if (player.sanity < 15) {
+      addMessage('...something is watching...', PAL.purple);
+    } else {
+      addMessage('You feel uneasy...', PAL.purple);
+    }
   }
 
   // Fishing at water tiles
@@ -2494,6 +2508,15 @@ function updatePlayer() {
     player.daysSurvived++;
     addXP(25);
     addMessage('Day ' + dayCount + ' begins...', PAL.yellow);
+
+    // Day milestones
+    if (dayCount === 3) addMessage('You\'ve survived longer than most.', PAL.gray);
+    if (dayCount === 5) { addMessage('NEXUS has noticed you.', PAL.nexus); addMessage('Stay vigilant.', PAL.red); }
+    if (dayCount === 7) addMessage('One week. You\'re adapting.', PAL.lightgreen);
+    if (dayCount === 10) { addMessage('You dream of NEXUS. It dreams of you.', PAL.purple); player.sanity = Math.max(0, player.sanity - 10); }
+    if (dayCount === 14) addMessage('Two weeks. The wilderness is becoming home.', PAL.lightgreen);
+    if (dayCount === 21) { addMessage('NEXUS speaks in your sleep. "Why do you persist?"', PAL.nexusglow); player.sanity = Math.max(0, player.sanity - 15); }
+    if (dayCount === 30) addMessage('A month. You are the resistance.', PAL.yellow);
 
     // Auto-save
     saveGame();
