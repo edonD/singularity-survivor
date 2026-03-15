@@ -2881,6 +2881,20 @@ function updateEnemies() {
       }
     }
 
+    // Patrol bot ranged attack
+    if (e.type === 'patrol_bot' && e.state === 'hunting' && dist > 1 && dist <= 5 && e.attackCooldown <= 0) {
+      e.attackCooldown = 45;
+      const pdx = player.x > e.x ? 1 : (player.x < e.x ? -1 : 0);
+      const pdy = player.y > e.y ? 1 : (player.y < e.y ? -1 : 0);
+      // Prefer cardinal direction
+      if (Math.abs(player.x - e.x) > Math.abs(player.y - e.y)) {
+        projectiles.push({ x: e.x + pdx, y: e.y, dx: pdx, dy: 0, damage: 6, range: 5, traveled: 0, color: PAL.red });
+      } else {
+        projectiles.push({ x: e.x, y: e.y + pdy, dx: 0, dy: pdy, damage: 6, range: 5, traveled: 0, color: PAL.red });
+      }
+      playSound(200, 0.08, 'square', 0.08);
+    }
+
     // Attack player
     if (e.attackCooldown > 0) e.attackCooldown--;
     if (dist <= 1 && e.attackCooldown <= 0) {
@@ -2968,6 +2982,21 @@ function updateProjectiles() {
       }
     }
     if (hit) {
+      projectiles.splice(i, 1);
+      continue;
+    }
+
+    // Hit player (enemy projectiles have red color)
+    if (p.color === PAL.red && p.x === player.x && p.y === player.y && player.invincible <= 0) {
+      const armorDef = player.equipped.armor ? (ITEMS[player.equipped.armor].defense || 0) : 0;
+      const dmg = Math.max(1, p.damage - player.defense - armorDef);
+      player.hp -= dmg;
+      player.invincible = 20;
+      addFloatingNumber(player.x, player.y, '-' + dmg, PAL.red);
+      addMessage('Hit by enemy fire! -' + dmg, PAL.lightred);
+      sfx_hurt();
+      screenShake = 4;
+      spawnParticles(player.x, player.y, PAL.red, 3);
       projectiles.splice(i, 1);
     }
   }
