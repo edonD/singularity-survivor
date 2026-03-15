@@ -263,6 +263,25 @@ b2c3d4e	4	3	10	keep	added inventory system + 8 item types
 c3d4e5f	5	3	15	keep	crafting system + tier 1-2 recipes
 ```
 
+## README.md — Your Live Progress Dashboard
+
+**README.md is the face of this project. You MUST update it after every significant iteration.** The human checks README.md to see what you've accomplished. It should be exciting to read.
+
+README.md must always contain:
+
+1. **Current State** — One-line summary: "Alpha with 7/12 systems, ~25 min of gameplay"
+2. **How to Play** — Access URLs (http://34.207.241.19 and http://34.207.241.19:8080), controls, key bindings
+3. **Systems Implemented** — Checklist of all 12 core systems with status (done/partial/not started) and a sentence about what works
+4. **What's New** — Reverse-chronological log of major additions. Be specific and exciting:
+   - "Added Harvester enemy — slow, relentless, deploys capture nets. Getting caught triggers a NEXUS facility escape sequence"
+   - "Implemented Act I story: 3 missions with terminal logs that reveal Project Helios origins"
+   - "Weather system: rain reduces visibility + masks footstep sounds, thunderstorms cause EMP interference on NEXUS units"
+5. **Known Issues** — Honest list of bugs and rough edges
+6. **Stats** — Lines of code, number of items, enemies, missions, story entries, crafting recipes
+7. **Next Up** — What you plan to implement next
+
+Write README.md like you're pitching the game to a player. Make them want to play it. Every update should make the human think "holy shit, it did all that while I was away?"
+
 ## The Development Loop
 
 LOOP FOREVER:
@@ -275,7 +294,8 @@ LOOP FOREVER:
 3. **Implement**: Write the code. Test by reading and tracing logic. Think about edge cases.
 4. **Commit**: `git add -A && git commit -m "descriptive message"`
 5. **Log**: Update `results.tsv` with current state assessment.
-6. **Repeat**: Pick the next highest-impact task. Never stop.
+6. **Update README.md**: Add what you just built to the "What's New" section. Update system checklist and stats.
+7. **Repeat**: Pick the next highest-impact task. Never stop.
 
 **Priority order for initial implementation:**
 1. Rendering engine + tile map + camera
