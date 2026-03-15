@@ -10,3 +10,4 @@ cf5e573	11	7	40	keep	Backstab mechanic (3x dmg), projectile trails, campfire glo
 c8d2711	12	7	50	keep	Enemy AI state machine (unaware/suspicious/hunting/lost), biome minimap colors
 17e805f	12	8	50	keep	Settings menu with music/SFX/ambient volume sliders, scanline toggle, game stats in pause
 26a61f0	12	8	55	keep	Dawn/dusk color transitions, bird/cricket sounds, drink from rivers, 4-phase day cycle
+4f14fb0	12	8	60	keep	Hacking mini-game, enemy HP scaling per day, improved spawn circle, swarm/sentinel day gates

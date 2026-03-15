@@ -292,7 +292,7 @@ LOOP FOREVER:
    - Systems that unlock other systems (e.g., inventory enables crafting enables tech tree)
    - Interconnections (e.g., weather affecting stealth affecting combat)
 3. **Implement**: Write the code. Test by reading and tracing logic. Think about edge cases.
-4. **Commit**: `git add -A && git commit -m "descriptive message"`
+4. **Commit**: `git add -A && git commit -m "descriptive message" && git push`
 5. **Log**: Update `results.tsv` with current state assessment.
 6. **Update README.md**: Add what you just built to the "What's New" section. Update system checklist and stats.
 7. **Repeat**: Pick the next highest-impact task. Never stop.
