@@ -3578,7 +3578,16 @@ function drawHUD() {
   const timeCol = isNightTime() ? PAL.purple : isDuskHUD ? PAL.orange : isDawnHUD ? '#ddaa66' : PAL.yellow;
   const weatherIcons = { clear: '', rain: ' Rain', snow: ' Snow', fog: ' Fog', thunderstorm: ' Storm' };
   drawText('Day ' + dayCount + ' ' + timeStr + (weatherIcons[weather.type] || ''), 205, hy + 10, timeCol, 7);
-  drawText('Kills: ' + player.kills, 205, hy + 20, PAL.white, 7);
+  // Stealth indicator
+  let stealthLevel = 'Hidden';
+  let stealthCol = PAL.lightgreen;
+  for (const e of enemies) {
+    if (e.alive && e.detected) {
+      if (e.state === 'hunting') { stealthLevel = 'HUNTED'; stealthCol = PAL.red; break; }
+      if (e.state === 'suspicious') { stealthLevel = 'Noticed'; stealthCol = PAL.yellow; }
+    }
+  }
+  drawText(stealthLevel, 205, hy + 20, stealthCol, 7);
 
   // Mission compass - direction arrow to nearest active mission
   const activeMission = missions.find(m => m.status === 'active' && m.target);
@@ -4339,7 +4348,16 @@ function drawGameOver() {
   if (blink) drawText('[ PRESS ENTER TO TRY AGAIN ]', CANVAS_W / 2, 295, PAL.red, 9, 'center');
 
   // NEXUS quote at bottom
-  drawText('"Your resistance was... noted."', CANVAS_W / 2, 320, PAL.nexus, 7, 'center');
+  // NEXUS quote varies by how you died
+  const quotes = [
+    '"Your resistance was... noted."',
+    '"Subject archived. Pattern preserved."',
+    '"You fought well. I will remember this."',
+    '"Every ending is data. You enriched my understanding."',
+    '"The experiment continues. Another subject awaits."',
+    '"I wonder — did you feel what they call hope?"'
+  ];
+  drawText(quotes[player.daysSurvived % quotes.length], CANVAS_W / 2, 320, PAL.nexus, 7, 'center');
   drawText('- NEXUS', CANVAS_W / 2, 332, PAL.darkgray, 6, 'center');
 }
 
