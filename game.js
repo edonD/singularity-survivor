@@ -172,6 +172,20 @@ function updateAmbientAudio() {
     }
   }
 
+  // NEXUS proximity hum
+  let nearNexus = false;
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const mx = player.x + dx, my = player.y + dy;
+      if (mx >= 0 && mx < MAP_W && my >= 0 && my < MAP_H && map[my][mx] === T.TOWER) {
+        nearNexus = true;
+      }
+    }
+  }
+  if (nearNexus && frameCount % 30 === 0) {
+    playSound(55 + Math.random() * 10, 0.3, 'sine', 0.03, 'ambient');
+  }
+
   // Ambient nature sounds
   if (!isNightTime() && frameCount % 240 === 0 && Math.random() < 0.3) {
     // Bird chirps during day
@@ -2425,6 +2439,10 @@ function updatePlayer() {
           if (dayCount > 4) types.push('harvester', 'swarm');
           if (dayCount > 7) types.push('nexus_sentinel');
           if (dayCount > 10) types.push('nexus_sentinel', 'swarm');
+          // Biome-specific spawning
+          const biome = getBiome(ex, ey);
+          if (biome === 2) types.push('swarm'); // Swamps get more swarms
+          if (biome === 4) types.push('mimic'); // Burned ruins get mimics
           const type = types[Math.floor(Math.random() * types.length)];
           const enemy = createEnemy(type, ex, ey);
           // Scale enemy HP with day count
@@ -3528,7 +3546,10 @@ function drawInventory() {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   drawText('=== INVENTORY ===', CANVAS_W / 2, 16, PAL.nexus, 10, 'center');
-  drawText('[I] Close | [Number] Use/Equip | [X+Number] Drop', CANVAS_W / 2, 30, PAL.gray, 7, 'center');
+  const invCount = player.inventory.length;
+  const invMax = 40;
+  const invCol = invCount > invMax * 0.8 ? PAL.orange : PAL.gray;
+  drawText('[I] Close | [Number] Use/Equip | Capacity: ' + invCount + '/' + invMax, CANVAS_W / 2, 30, invCol, 7, 'center');
 
   // Count items
   const itemCounts = {};
