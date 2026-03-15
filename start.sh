@@ -40,14 +40,6 @@ for tool in node claude tmux git; do
     fi
 done
 
-# Verify API key
-if [ -z "$ANTHROPIC_API_KEY" ]; then
-    echo ""
-    echo "  ERROR: ANTHROPIC_API_KEY is not set!"
-    echo "  Run: export ANTHROPIC_API_KEY=sk-ant-..."
-    exit 1
-fi
-echo "  ANTHROPIC_API_KEY: set"
 echo ""
 
 # Verify git repo
