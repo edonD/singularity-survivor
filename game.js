@@ -356,6 +356,54 @@ const ITEMS = {
   fiber: { name: 'Plant Fiber', type: 'resource', icon: 'fiber', desc: 'Gathered from bushes' },
   consciousness_fw: { name: 'Consciousness Firewall', type: 'utility', icon: 'shield', desc: 'Immune to all neural attacks. The final defense.' },
   quantum_chip: { name: 'Quantum Chip', type: 'resource', icon: 'qchip', desc: 'Ultra-rare computing substrate from NEXUS core systems' },
+  smoke_bomb: { name: 'Smoke Bomb', type: 'consumable', icon: 'smoke', desc: 'Creates smoke cloud, enemies lose track of you',
+    use: p => {
+      for (const e of enemies) {
+        if (e.alive && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 8) {
+          e.alertTimer = 0; e.detected = false;
+        }
+      }
+      spawnParticles(p.x, p.y, PAL.gray, 20);
+      addMessage('Smoke deployed! Enemies disoriented.', PAL.gray);
+    }
+  },
+  lure_beacon: { name: 'Lure Beacon', type: 'consumable', icon: 'lure', desc: 'Attracts NEXUS units to your position... then explodes',
+    use: p => {
+      // Attract enemies, then delayed EMP
+      for (const e of enemies) {
+        if (e.alive && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 15) {
+          e.alertTimer = 300;
+          e.detected = true;
+        }
+      }
+      setTimeout(() => { useEMP(p.x, p.y, 4); addMessage('Lure beacon detonates!', PAL.cyan); }, 3000);
+      addMessage('Lure beacon activated - get clear!', PAL.orange);
+    }
+  },
+  molotov: { name: 'Molotov Cocktail', type: 'consumable', icon: 'fire', desc: 'Throws fire in a line, damages enemies',
+    use: p => {
+      const dirs4 = [[0,1],[0,-1],[-1,0],[1,0]];
+      const d = dirs4[p.dir];
+      for (let r = 1; r <= 4; r++) {
+        const fx = p.x + d[0] * r, fy = p.y + d[1] * r;
+        if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H && !SOLID.has(map[fy][fx])) {
+          spawnParticles(fx, fy, PAL.orange, 6);
+          spawnParticles(fx, fy, PAL.red, 4);
+          for (const e of enemies) {
+            if (e.alive && e.x === fx && e.y === fy) {
+              e.hp -= 15;
+              addMessage(ENEMY_TYPES[e.type].name + ' burns!', PAL.orange);
+              if (e.hp <= 0) killEnemy(e);
+            }
+          }
+        }
+      }
+      sfx_explosion();
+      screenShake = 5;
+    }
+  },
+  binoculars: { name: 'Binoculars', type: 'utility', icon: 'binos', desc: 'Extends view range by 3 tiles' },
+  lockpick: { name: 'Lockpick', type: 'resource', icon: 'pick', desc: 'Opens locked doors and containers' },
 };
 
 // --- CRAFTING RECIPES ---
@@ -377,6 +425,12 @@ const RECIPES = [
   { name: 'NEXUS Communicator', result: 'nexus_comm', count: 1, needs: { nexus_core: 5, chip: 4, wire: 5, battery: 3 }, category: 'stealth' },
   { name: 'Water Bottle', result: 'water_bottle', count: 2, needs: { cloth: 1 }, category: 'utility' },
   { name: 'Consciousness Firewall', result: 'consciousness_fw', count: 1, needs: { nexus_core: 6, chip: 5, quantum_chip: 2, wire: 6 }, category: 'defense' },
+  { name: 'Smoke Bomb', result: 'smoke_bomb', count: 2, needs: { cloth: 2, wood: 1 }, category: 'stealth' },
+  { name: 'Lure Beacon', result: 'lure_beacon', count: 1, needs: { chip: 2, battery: 2, wire: 1 }, category: 'stealth' },
+  { name: 'Molotov Cocktail', result: 'molotov', count: 2, needs: { cloth: 1, fiber: 2, wood: 1 }, category: 'offense' },
+  { name: 'Binoculars', result: 'binoculars', count: 1, needs: { scrap: 3, chip: 1 }, category: 'utility' },
+  { name: 'Lockpick', result: 'lockpick', count: 3, needs: { scrap: 1, wire: 2 }, category: 'utility' },
+  { name: 'Stimulant', result: 'stim', count: 1, needs: { fiber: 3, berries: 2 }, category: 'utility' },
 ];
 
 // --- ENEMY TYPES ---
@@ -1751,8 +1805,13 @@ function addXP(amount) {
   }
 }
 
+// EMP ring visual effect
+let empRings = [];
+
 function useEMP(cx, cy, radius) {
   sfx_emp();
+  empRings.push({ x: cx, y: cy, radius: 0, maxRadius: radius, timer: 30 });
+  screenShake = 6;
   for (const e of enemies) {
     if (e.alive) {
       const dist = Math.abs(e.x - cx) + Math.abs(e.y - cy);
@@ -1942,7 +2001,8 @@ function updatePlayer() {
       player.moveTimer = keys['Shift'] ? 4 : 8; // Run with shift
       if (keys['Shift']) player.stamina = Math.max(0, player.stamina - 0.5);
       sfx_terrain();
-      revealArea(player.x, player.y, 3 + Math.floor(player.perception / 2));
+      const viewBonus = player.equipped.utility === 'binoculars' ? 3 : 0;
+      revealArea(player.x, player.y, 3 + Math.floor(player.perception / 2) + viewBonus);
 
       // Pick up items
       for (let i = items_on_map.length - 1; i >= 0; i--) {
@@ -2624,6 +2684,29 @@ function drawGame() {
       ctx.fillStyle = 'rgba(100, 0, 100, 0.15)';
       ctx.fillRect(0, Math.random() * CANVAS_H, CANVAS_W, 3);
     }
+  }
+
+  // EMP ring effects
+  for (let ri = empRings.length - 1; ri >= 0; ri--) {
+    const ring = empRings[ri];
+    ring.radius += ring.maxRadius / 15;
+    ring.timer--;
+    const rsx = (ring.x - camera.x) * TILE + 8;
+    const rsy = (ring.y - camera.y) * TILE + 8;
+    ctx.strokeStyle = PAL.cyan;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = ring.timer / 30 * 0.6;
+    ctx.beginPath();
+    ctx.arc(rsx, rsy, ring.radius * TILE, 0, Math.PI * 2);
+    ctx.stroke();
+    // Inner ring
+    ctx.strokeStyle = PAL.nexusglow;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(rsx, rsy, ring.radius * TILE * 0.7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (ring.timer <= 0) empRings.splice(ri, 1);
   }
 
   // Campfire and NEXUS glow effects
