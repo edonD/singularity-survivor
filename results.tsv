@@ -2,3 +2,4 @@ commit	systems_complete	polish_level	playable_minutes	status	description
 949c66d	6	3	15	keep	300x300 map, 6 biomes, weather, sanity, NPCs, 4 new structures, 3 new enemy types, 14 missions
 c8d79bc	8	4	20	keep	Procedural audio (ambient drone, music, terrain SFX), perks system with 6 perks
 568078d	10	5	25	keep	Full map view, animal hunting (deer/rabbit/wolf), screen shake, functional perks, auto-save
+101dbb3	10	6	30	keep	Walk animation, attack swing, glitch title screen, Harvester capture escape, Mind Probe sanity drain

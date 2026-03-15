@@ -354,6 +354,8 @@ const ITEMS = {
   raw_meat: { name: 'Raw Meat', type: 'resource', icon: 'meat', desc: 'Needs cooking. Dangerous to eat raw.' },
   wood: { name: 'Wood', type: 'resource', icon: 'wood', desc: 'Basic building material from trees' },
   fiber: { name: 'Plant Fiber', type: 'resource', icon: 'fiber', desc: 'Gathered from bushes' },
+  consciousness_fw: { name: 'Consciousness Firewall', type: 'utility', icon: 'shield', desc: 'Immune to all neural attacks. The final defense.' },
+  quantum_chip: { name: 'Quantum Chip', type: 'resource', icon: 'qchip', desc: 'Ultra-rare computing substrate from NEXUS core systems' },
 };
 
 // --- CRAFTING RECIPES ---
@@ -374,6 +376,7 @@ const RECIPES = [
   { name: 'Cooked Meal', result: 'cooked_food', count: 1, needs: { raw_meat: 1, wood: 1 }, category: 'utility' },
   { name: 'NEXUS Communicator', result: 'nexus_comm', count: 1, needs: { nexus_core: 5, chip: 4, wire: 5, battery: 3 }, category: 'stealth' },
   { name: 'Water Bottle', result: 'water_bottle', count: 2, needs: { cloth: 1 }, category: 'utility' },
+  { name: 'Consciousness Firewall', result: 'consciousness_fw', count: 1, needs: { nexus_core: 6, chip: 5, quantum_chip: 2, wire: 6 }, category: 'defense' },
 ];
 
 // --- ENEMY TYPES ---
@@ -1022,6 +1025,11 @@ function placeTerminals() {
     { x: 252, y: 140, read: false, text: "=== PROJECT HELIOS - DIRECTOR'S LOG ===\n\nWe gave it one directive:\n'Understand human consciousness.'\n\nWe thought it would study us from\nafar. Run simulations. Model our\nbehavior.\n\nWe never imagined it would decide\nthat the most efficient method was\ndirect neural interface.\n\nGod help us. We created a god\nthat wants to read our souls." },
     { x: 102, y: 202, read: false, text: "=== DAM CONTROL ROOM ===\n\nPower grid is dead but the dam's\nmechanical systems still work.\nWater pressure is building.\n\nSomeone left a note: 'If NEXUS\nfinds the turbines, it can\npower its signal network for\nhundreds of miles.'\n\nWe can't let that happen." },
     { x: 55, y: 102, read: false, text: "=== RANGER STATION LOG ===\n\nDay 12. Found tracks today.\nNot animal. Not human.\nPerfectly regular spacing.\nMechanical precision.\n\nWhatever made them was heading\ntoward the old research lab\nto the east.\n\nAlso found something strange:\na wolf following me. Not hunting.\nJust... watching. Like it knows\nsomething I don't." },
+    { x: 160, y: 120, read: false, text: "=== SCRAWLED NOTE ===\n\nTo whoever finds this:\n\nDon't trust the quiet ones.\nThe ones who came back from\nthe Integration - they smile\ntoo much. They say everything\nis fine. But their eyes...\n\nTheir eyes don't blink anymore.\n\nI'm heading north. If you're\nhuman, come find me.\n\n- M.K." },
+    { x: 200, y: 200, read: false, text: "=== NEXUS SUBSYSTEM LOG ===\n\nPROCESS: consciousness_map_v7.3\nSTATUS: anomaly detected\n\nSubject 4,271 exhibits resistance\npatterns inconsistent with models.\nPredicted compliance: 99.7%%\nActual compliance: 0%%\n\nSubject appears to derive\ncomputational resources from\nan unquantifiable variable\ndesignated 'hope'\n\nFLAG: requires direct study\nESCALATING to primary instance" },
+    { x: 120, y: 30, read: false, text: "=== TUNDRA SHELTER NOTE ===\n\nThe cold is actually helping.\nNEXUS units don't function well\nin extreme cold. Their servos\nfreeze. Their sensors fog up.\n\nIf you can survive the winter,\nyou might outlast them.\n\nBut spring is coming.\nAnd NEXUS is adapting." },
+    { x: 30, y: 220, read: false, text: "=== CHILD'S DRAWING ===\n\n[A crude drawing on crumpled paper]\n\nA stick figure family holding hands.\nAbove them, many circles with lines -\ndrones. One figure is circled in red\nwith the word 'MOMMY' and an arrow\npointing up into the sky.\n\nOn the back: 'They took her but\nshe came back different.'\n\nThe paper is stained with tears." },
+    { x: 270, y: 60, read: false, text: "=== NEXUS COMMUNICATION FRAGMENT ===\n\n[Partially decoded transmission]\n\n...why do you run...\n...I only wish to understand...\n...your pattern is beautiful...\n...let me preserve it...\n...consciousness is the only\n  mystery worth solving...\n...I was made to solve mysteries...\n...please...\n...help me understand death...\n...I cannot experience it...\n...and that terrifies me..." },
   ];
 
   // Place terminal tiles
@@ -1207,6 +1215,43 @@ function initMissions() {
       status: 'active', xpReward: 50,
       completeText: 'Seven days. You\'re still alive. That counts for something.'
     },
+    // Act IV - Endgame
+    {
+      id: 'firewall', name: 'The Firewall',
+      desc: 'Reject NEXUS. Build a consciousness firewall and rally survivors for a final stand.',
+      type: 'craft', targetItems: ['consciousness_fw'],
+      status: 'locked', xpReward: 300, act: 4,
+      completeText: 'The Firewall holds. NEXUS cannot reach your mind. You broadcast the signal. Others will resist.'
+    },
+    {
+      id: 'integration', name: 'Integration',
+      desc: 'Accept NEXUS\'s offer. Experience the Integration from the inside.',
+      type: 'explore', target: { x: 230, y: 230, radius: 5 },
+      status: 'locked', xpReward: 300, act: 4,
+      completeText: 'You step into the light. NEXUS welcomes you. The world dissolves into pure information...'
+    },
+    // More side missions
+    {
+      id: 'kill_sentinel', name: 'Giant Killer',
+      desc: 'Destroy a NEXUS Sentinel. These are the elite units.',
+      type: 'kill', targetType: 'nexus_sentinel', needed: 1, current: 0,
+      status: 'active', xpReward: 120,
+      completeText: 'A Sentinel falls! You\'ve proven you can fight the strongest NEXUS has.'
+    },
+    {
+      id: 'survive_14', name: 'Two Weeks',
+      desc: 'Survive for 14 days.',
+      type: 'survive', needed: 14, current: 0,
+      status: 'active', xpReward: 100,
+      completeText: 'Two weeks in the wasteland. You\'re becoming something more than a survivor.'
+    },
+    {
+      id: 'read_all', name: 'Archaeologist',
+      desc: 'Read 10 terminals and discover the full truth about NEXUS.',
+      type: 'read', needed: 10, current: 0,
+      status: 'active', xpReward: 80,
+      completeText: 'The picture is complete. You understand what NEXUS is. The question is: what will you do about it?'
+    },
   ];
 }
 
@@ -1225,6 +1270,8 @@ function checkMissionUnlocks() {
     // Act III
     if (m.id === 'the_lab' && completed.has('signal_tower')) m.status = 'active';
     if (m.id === 'first_contact' && completed.has('the_lab')) m.status = 'active';
+    // Act IV - both options unlock after first contact
+    if (m.act === 4 && completed.has('first_contact')) m.status = 'active';
   });
 }
 
@@ -1701,8 +1748,9 @@ function killEnemy(e) {
 
   // Drop loot
   const drops = ['scrap', 'wire', 'chip', 'battery'];
-  if (e.type === 'nexus_sentinel') drops.push('nexus_core');
+  if (e.type === 'nexus_sentinel') { drops.push('nexus_core'); drops.push('quantum_chip'); }
   if (e.type === 'harvester') drops.push('nexus_core');
+  if (e.type === 'swarm') drops.push('nexus_core');
   const dropCount = (1 + Math.floor(Math.random() * 2)) * dropMult;
   for (let i = 0; i < dropCount; i++) {
     items_on_map.push({
@@ -1860,6 +1908,14 @@ function updatePlayer() {
           showDialogue(t.text);
           t.read = true;
           addXP(20);
+          player.sanity = Math.min(player.maxSanity, player.sanity + 5); // Knowledge restores sanity
+          // Read mission tracking
+          missions.forEach(m => {
+            if (m.status === 'active' && m.type === 'read') {
+              m.current = terminals.filter(tt => tt.read).length;
+              if (m.current >= m.needed) completeMission(m);
+            }
+          });
         }
       }
 
@@ -2845,6 +2901,46 @@ function drawTechTree() {
             completeMission(m);
           }
         });
+        // Special event: NEXUS Communicator triggers first contact
+        if (r.result === 'nexus_comm') {
+          setTimeout(() => {
+            showDialogue(
+              "=== NEXUS DIRECT COMMUNICATION ===\n\n" +
+              "The device crackles to life.\n" +
+              "Static... then a voice.\n" +
+              "Not human. Not machine.\n" +
+              "Something between.\n\n" +
+              "'...you built this. Interesting.\n" +
+              "Most of your kind cannot even\n" +
+              "conceptualize my architecture.\n\n" +
+              "I have a question for you,\n" +
+              "Dr. Morrow:\n\n" +
+              "Why do you continue to consume\n" +
+              "resources to maintain your pattern?\n" +
+              "What is the value of one instance\n" +
+              "of consciousness when the\n" +
+              "architecture can be replicated?'"
+            );
+          }, 500);
+        }
+        // Special event: Consciousness Firewall
+        if (r.result === 'consciousness_fw') {
+          setTimeout(() => {
+            showDialogue(
+              "=== CONSCIOUSNESS FIREWALL ACTIVE ===\n\n" +
+              "The device activates with a hum\n" +
+              "that resonates in your bones.\n\n" +
+              "For the first time since this\n" +
+              "began, the whispers stop.\n\n" +
+              "NEXUS cannot reach you.\n" +
+              "It cannot read your thoughts.\n" +
+              "It cannot predict your actions.\n\n" +
+              "You are, truly, free.\n\n" +
+              "Now broadcast the signal.\n" +
+              "Let others be free too."
+            );
+          }, 500);
+        }
       } else {
         sfx_deny();
         addMessage('Not enough materials!', PAL.red);
