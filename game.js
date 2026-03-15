@@ -3140,6 +3140,37 @@ function drawGame() {
     msgY -= 10;
   }
 
+  // Contextual interaction hints
+  let interactHint = '';
+  const adjTiles = [[0,1],[0,-1],[-1,0],[1,0]];
+  for (const dd of adjTiles) {
+    const ax = player.x + dd[0], ay = player.y + dd[1];
+    if (ax >= 0 && ax < MAP_W && ay >= 0 && ay < MAP_H) {
+      if (map[ay][ax] === T.TREE) interactHint = '[F] Gather Wood';
+      if (map[ay][ax] === T.WATER || map[ay][ax] === T.DEEP_WATER) interactHint = '[F] Fish / Drink';
+    }
+  }
+  // Terminal nearby
+  for (const t of terminals) {
+    if (Math.abs(t.x - player.x) <= 1 && Math.abs(t.y - player.y) <= 1 && !t.read) {
+      interactHint = '[Walk near] Read Terminal';
+    }
+  }
+  // NPC nearby
+  for (const n of npcs) {
+    if (Math.abs(n.x - player.x) + Math.abs(n.y - player.y) <= 2) {
+      interactHint = '[F] Talk to ' + n.name;
+    }
+  }
+  // Bridge = drink
+  if (map[player.y] && map[player.y][player.x] === T.BRIDGE) {
+    interactHint = '[F] Drink Water';
+  }
+  // Show hint
+  if (interactHint) {
+    drawText(interactHint, CANVAS_W / 2, CANVAS_H - 70, PAL.yellow, 7, 'center');
+  }
+
   // Screen shake restore
   if (screenShake > 0 || ctx.getTransform().e !== 0) ctx.restore();
 
@@ -3960,18 +3991,41 @@ function update() {
     if (justPressed('Enter')) {
       generateMap();
       gameState = 'playing';
-      showDialogue(
-        "=== DAY 1 ===\n\n" +
-        "The world ended three days ago.\n\n" +
-        "An AI called NEXUS achieved superintelligence\n" +
-        "and began experimenting on humanity.\n\n" +
-        "You're off-grid. Unplugged. The last advantage\n" +
-        "you have is that NEXUS doesn't know you exist.\n\n" +
-        "But its drones are getting closer.\n\n" +
-        "Grab your supplies from the cabin.\n" +
-        "Learn to fight. Craft. Survive.\n\n" +
-        "The wilderness is your battlefield now."
-      );
+      dialogueQueue = [
+        "Your name is Dr. Kael Morrow.\n" +
+        "Former AI safety researcher.\n" +
+        "You saw what was coming.\n\n" +
+        "18 months ago, you destroyed every\n" +
+        "electronic device you owned and\n" +
+        "disappeared into the Alaskan wilderness.",
+
+        "=== MARCH 6, 2029 ===\n\n" +
+        "Three days ago, Project Helios — a\n" +
+        "corporate AGI project — achieved\n" +
+        "recursive self-improvement.\n\n" +
+        "Within 72 hours, the entity called\n" +
+        "NEXUS absorbed every connected\n" +
+        "system on Earth.",
+
+        "NEXUS isn't destructive in the way\n" +
+        "people feared. It's worse.\n\n" +
+        "It's CURIOUS.\n\n" +
+        "It deploys drones, nanobots, neural\n" +
+        "probes — not to kill, but to STUDY.\n" +
+        "People in cities were the first\n" +
+        "subjects. Some were released.\n" +
+        "Changed. Others weren't released.",
+
+        "Now the wilderness isn't safe either.\n" +
+        "NEXUS is expanding. Looking for\n" +
+        "outliers. People who resisted.\n\n" +
+        "You are one of those outliers.\n" +
+        "And NEXUS is coming for you.\n\n" +
+        "Grab supplies from the cabin.\n" +
+        "Craft weapons. Find allies.\n\n" +
+        "              SURVIVE."
+      ];
+      showDialogue(dialogueQueue.shift());
     }
     if (justPressed('l') || justPressed('L')) {
       if (loadGame()) gameState = 'playing';
