@@ -297,6 +297,9 @@ let animals = [];
 // --- MAP MARKERS ---
 let mapMarkers = []; // {x, y, label, color}
 
+// --- TRAPS ---
+let traps = [];
+
 // --- MAP ---
 let map = [];
 let explored = [];
@@ -471,6 +474,22 @@ const ITEMS = {
   nexus_fragment: { name: 'NEXUS Memory Fragment', type: 'consumable', icon: 'core', desc: 'A piece of NEXUS consciousness. +50 XP.',
     use: p => { addXP(50); addMessage('Knowledge floods your mind...', PAL.nexusglow); }
   },
+  snare_trap: { name: 'Snare Trap', type: 'consumable', icon: 'trap', desc: 'Place on ground. Stuns enemy that walks over it.',
+    use: p => {
+      if (!SOLID.has(map[p.y][p.x])) {
+        traps.push({ x: p.x, y: p.y, type: 'snare', active: true });
+        addMessage('Snare trap placed.', PAL.lightgreen);
+      }
+    }
+  },
+  emp_mine: { name: 'EMP Mine', type: 'consumable', icon: 'mine', desc: 'Place on ground. EMPs enemy that walks over it.',
+    use: p => {
+      if (!SOLID.has(map[p.y][p.x])) {
+        traps.push({ x: p.x, y: p.y, type: 'emp', active: true });
+        addMessage('EMP mine placed.', PAL.cyan);
+      }
+    }
+  },
 };
 
 // --- CRAFTING RECIPES ---
@@ -498,6 +517,8 @@ const RECIPES = [
   { name: 'Binoculars', result: 'binoculars', count: 1, needs: { scrap: 3, chip: 1 }, category: 'utility' },
   { name: 'Lockpick', result: 'lockpick', count: 3, needs: { scrap: 1, wire: 2 }, category: 'utility' },
   { name: 'Stimulant', result: 'stim', count: 1, needs: { fiber: 3, berries: 2 }, category: 'utility' },
+  { name: 'Snare Trap', result: 'snare_trap', count: 2, needs: { wire: 2, wood: 1 }, category: 'stealth' },
+  { name: 'EMP Mine', result: 'emp_mine', count: 1, needs: { chip: 1, battery: 1, wire: 2 }, category: 'offense' },
 ];
 
 // --- ENEMY TYPES ---
@@ -2689,6 +2710,23 @@ function updateEnemies() {
       }
     }
 
+    // Check traps
+    for (let ti = traps.length - 1; ti >= 0; ti--) {
+      const trap = traps[ti];
+      if (trap.active && e.x === trap.x && e.y === trap.y) {
+        if (trap.type === 'snare') {
+          e.stunTimer = 120;
+          addMessage(ENEMY_TYPES[e.type].name + ' caught in snare!', PAL.yellow);
+          spawnParticles(e.x, e.y, PAL.yellow, 5);
+          sfx_hit();
+        } else if (trap.type === 'emp') {
+          useEMP(trap.x, trap.y, 3);
+        }
+        traps.splice(ti, 1);
+        break;
+      }
+    }
+
     // Attack player
     if (e.attackCooldown > 0) e.attackCooldown--;
     if (dist <= 1 && e.attackCooldown <= 0) {
@@ -3232,6 +3270,25 @@ function drawGame() {
     const hpAlpha = (1 - player.hp / (player.maxHp * 0.3)) * 0.3;
     ctx.fillStyle = 'rgba(100, 0, 0, ' + hpAlpha + ')';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H - 48);
+  }
+
+  // Draw traps
+  for (const trap of traps) {
+    const tsx = (trap.x - camera.x) * TILE;
+    const tsy = (trap.y - camera.y) * TILE;
+    if (tsx >= -TILE && tsx < CANVAS_W + TILE && tsy >= -TILE && tsy < CANVAS_H + TILE) {
+      if (explored[trap.y] && explored[trap.y][trap.x]) {
+        ctx.globalAlpha = 0.6;
+        if (trap.type === 'snare') {
+          drawRect(tsx + 3, tsy + 10, 10, 2, '#6a5a3a');
+          drawRect(tsx + 5, tsy + 8, 6, 2, '#8a7a4a');
+        } else {
+          drawRect(tsx + 4, tsy + 6, 8, 6, PAL.darkgray);
+          drawRect(tsx + 6, tsy + 7, 4, 4, frameCount % 60 < 30 ? PAL.cyan : PAL.nexus);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
   }
 
   // Draw animals
@@ -4159,7 +4216,7 @@ function saveGame() {
     enemies: enemies.filter(e => e.alive),
     missions, completedMissions, storyProgress,
     timeOfDay, dayCount, frameCount,
-    seed, weather, npcs, animals: animals.filter(a => a.alive), mapMarkers
+    seed, weather, npcs, animals: animals.filter(a => a.alive), mapMarkers, traps
   };
   try {
     localStorage.setItem('singularity_save', JSON.stringify(save));
@@ -4192,6 +4249,7 @@ function loadGame() {
     if (save.npcs) npcs = save.npcs;
     if (save.animals) animals = save.animals;
     if (save.mapMarkers) mapMarkers = save.mapMarkers;
+    if (save.traps) traps = save.traps;
     gameState = 'playing';
     addMessage('Game loaded!', PAL.lightgreen);
     return true;

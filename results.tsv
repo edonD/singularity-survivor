@@ -17,3 +17,4 @@ c8d2711	12	7	50	keep	Enemy AI state machine (unaware/suspicious/hunting/lost), b
 74ff9b7	12	8	65	keep	Floating damage/XP numbers, title music melody, multi-particle death explosions
 e78adb9	12	8	65	keep	Auto-equip weapons/armor, early game tips, 15 abandoned car wrecks with loot
 7706095	12	8	65	keep	Biome enemy spawns (swamp swarms, ruin mimics), NEXUS proximity hum, inventory capacity
+fe1e6ee	12	9	70	keep	Mission compass arrow, random NEXUS events (drone sweeps, radio fragments, sky events)
